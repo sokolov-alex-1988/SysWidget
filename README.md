@@ -11,7 +11,7 @@
 ### Что умеет
 
 - **Карточка**: живые значения ОЗУ, ЦП, каждого диска, ГП, сети и периферии. Любую строку можно скрыть. Клик по строке покажет «топ процессов»: кто грузит систему, его можно завершить (с подтверждением).
-- **Окно мониторинга** (9 вкладок, Ctrl+1 … Ctrl+9):
+- **Окно мониторинга** (10 вкладок, Ctrl+1 … Ctrl+0):
 
 | Вкладка | Что даёт |
 |---|---|
@@ -20,10 +20,11 @@
 | Службы | Запуск, остановка, тип запуска (службы, без которых Windows не работает, защищены) |
 | Автозагрузка | Реестр, папки, задачи, службы; отключить, отложить запуск, снимок и откат, тревога о новых записях |
 | Лог | Тревоги, ваши действия, карантин, правила |
-| Сеть | Все соединения TCP и UDP с процессами, закрыть соединение, определить имя хоста |
+| Сеть | Все соединения TCP и UDP с процессами, закрыть соединение, определить имя хоста; журнал «кто, когда и куда» с объёмом и именем сервера и журнал запросов DNS (режим администратора); скорость и график по каждому адаптеру; устройства в локальной сети (ARP, производитель по MAC); диагностика: ping с графиком задержки и потерь, трассировка, проверка порта, поиск в DNS |
 | Драйверы | Список с проверкой подписи (только просмотр) |
 | История | Нагрузка по дням и часам, прогноз «места на диске хватит на N дней» |
 | Планировщик | Все задачи Windows: запустить, остановить, включить, отключить |
+| Диагностика | События Windows (ошибки и предупреждения без дублей, с пояснениями), сбои и синие экраны (BSOD, мини-дампы), падающие программы, что тормозило запуск и выключение Windows; паспорт ПК (железо, система, диски, сеть) с отчётом в HTML/текст и скрытием личных данных; проверка безопасности (брандмауэр, антивирус, обновления, UAC, Secure Boot, TPM, BitLocker, RDP и др.); «Кто держит файл» (какая программа не даёт удалить или переименовать файл или папку); исправления в один клик с подтверждением (сброс DNS и Winsock, sfc, DISM, проверка диска и памяти, перезапуск Проводника и печати); «Что изменилось» (снимок программ, служб, задач и автозапуска и сравнение с ним); «Диски» (состояние дисков, место и прогноз, ошибки диска в журнале, точки восстановления); «Что занимает место» (самые большие папки и файлы); «USB и устройства» (подключено сейчас, устройства с ошибками, история накопителей) |
 
   Любую таблицу можно сохранить в CSV или скопировать в Excel.
 - **Освобождение памяти** («⚡»): работает, только когда памяти действительно мало, и трогает только простаивающие фоновые программы.
@@ -38,10 +39,10 @@
 
 ### Запуск
 
-1. Скачайте `SysWidget-1.0.0-portable.zip` из раздела Releases и распакуйте в папку, доступную вам на запись (не в `Program Files`).
+1. Скачайте `SysWidget-1.1.0-portable.zip` из раздела Releases и распакуйте в папку, доступную вам на запись (не в `Program Files`).
 2. Запустите `SysWidget.exe`. Если Windows пишет «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить всё равно»: это обычное предупреждение для файла без цифровой подписи.
 
-Горячие клавиши: Ctrl+Alt+W — показать или спрятать карточку; в окне мониторинга Ctrl+1 … Ctrl+9 — вкладки, F5 — обновить, Ctrl+S — сохранить таблицу в CSV, Esc — закрыть окно.
+Горячие клавиши: Ctrl+Alt+W — показать или спрятать карточку; в окне мониторинга Ctrl+1 … Ctrl+0 — вкладки, F5 — обновить, Ctrl+S — сохранить таблицу в CSV, Esc — закрыть окно.
 Подробное описание — в файле [`КАК ЗАПУСТИТЬ.txt`](КАК%20ЗАПУСТИТЬ.txt).
 
 ### Приватность
@@ -61,7 +62,7 @@
 ### Features
 
 - **Card**: live RAM, CPU, every disk, GPU, network and peripherals. Any row can be hidden. Click a row to see the top processes: who loads the system, with a confirmed “End”.
-- **Monitoring window** (9 tabs, Ctrl+1 … Ctrl+9):
+- **Monitoring window** (10 tabs, Ctrl+1 … Ctrl+0):
 
 | Tab | What it gives |
 |---|---|
@@ -70,10 +71,11 @@
 | Services | Start, stop, startup type (services Windows cannot work without are protected) |
 | Startup | Registry, folders, tasks, services; disable, delay start, snapshot and rollback, alert on new entries |
 | Log | Alerts, your actions, quarantine, rules |
-| Network | All TCP and UDP connections with processes, close a connection, resolve a host name |
+| Network | All TCP and UDP connections with processes, close a connection, resolve a host name; a “who, when and where” log with volumes and server names, and a DNS query log (administrator mode); speed and a chart per adapter; devices on the local network (ARP, vendor by MAC); diagnostics: ping with a latency and loss chart, trace route, port check, DNS lookup |
 | Drivers | A list with signature check (view only) |
 | History | Load by day and hour, forecast “disk space lasts N days” |
 | Scheduler | All Windows tasks: run, stop, enable, disable |
+| Diagnostics | Windows events (errors and warnings without duplicates, with explanations), crashes and blue screens (BSOD, mini dumps), failing programs, what slowed Windows startup and shutdown; PC passport (hardware, system, disks, network) with an HTML/text report and hiding of personal data; security check (firewall, antivirus, updates, UAC, Secure Boot, TPM, BitLocker, RDP and more); “Who holds a file” (which program prevents deleting or renaming a file or folder); one-click fixes with confirmation (DNS and Winsock reset, sfc, DISM, disk and memory check, Explorer and print restart); “What changed” (a snapshot of programs, services, tasks and startup, and comparison with it); “Disks” (drive health, space and forecast, disk errors in the log, restore points); “Disk space” (the biggest folders and files); “USB and devices” (connected now, devices with errors, storage history) |
 
   Any table can be saved as CSV or copied to Excel.
 - **Memory release** (“⚡”): runs only when memory is really low and touches idle background programs only.
@@ -88,10 +90,10 @@
 
 ### Running
 
-1. Download `SysWidget-1.0.0-portable.zip` from Releases and unpack it into a folder you can write to (not `Program Files`).
+1. Download `SysWidget-1.1.0-portable.zip` from Releases and unpack it into a folder you can write to (not `Program Files`).
 2. Run `SysWidget.exe`. If Windows says “Windows protected your PC”, click “More info” → “Run anyway”: this is the usual warning for an unsigned file.
 
-Hotkeys: Ctrl+Alt+W shows or hides the card; in the monitoring window Ctrl+1 … Ctrl+9 switch tabs, F5 refreshes, Ctrl+S saves the table as CSV, Esc closes the window.
+Hotkeys: Ctrl+Alt+W shows or hides the card; in the monitoring window Ctrl+1 … Ctrl+0 switch tabs, F5 refreshes, Ctrl+S saves the table as CSV, Esc closes the window.
 Details are in [`КАК ЗАПУСТИТЬ.txt`](КАК%20ЗАПУСТИТЬ.txt) (Russian).
 
 ### Privacy
