@@ -1,5 +1,27 @@
 # Changelog / История изменений
 
+## 1.0.1 — 2026-12-09
+
+Исправления и оптимизации; вкладка «Android». / Fixes and optimisations; the “Android” tab.
+
+**RU**
+- Защита процессов антивирусов/EDR и системных: топ-процессы больше не предлагают их завершение, правила и карантин не применяются к ним даже при старом или вручную добавленном правиле, замер процессов не открывает защищённые процессы (меньше записей самозащиты KES).
+- Строка состояния показывает фактический режим прав: «администратор» — только когда права действительно есть.
+- История нагрузки пишется в фоне (текст собирается в UI-потоке), интерфейс реже подёргивается; WMI-коллекция в паспорте ПК освобождается.
+- Оптимизации: при скрытой карточке не обновляются её текст, шкалы и подсказки (трей, тревоги и история — всегда); ядра, частоты и GPU по процессам читаются только когда открыт мониторинг/плашка или идёт «Чёрный ящик»; буфер PDH переиспользуется, в секундном тике меньше аллокаций (`EnsureDisks`, подсказки, список подозрений, сеть). A/B в одинаковых условиях: ≈0,27 % → ≈0,16–0,19 % всех ядер (−35 %).
+- Удалён мёртвый код: неиспользуемые `TrimFreed`/`TrimActive` (Sampler), `DashboardOpen` (WidgetDash), `Widget.Scale`, `FwBlock.IsBlocked` и `NetLog.DomainOf`; мёртвые ветки `Theme.Terminal` в отрисовке (41 место) свернуты. Поведение не изменилось.
+- **Вкладка «Android»**: подключение к телефону, телевизору и приставке по Wi-Fi через отладку по сети (ADB), без кабеля и драйверов. Ввод адреса (порт 5555 подставляется сам), поиск в локальной сети (mDNS и открытый порт 5555), несколько устройств, автопереподключение сохранённых. ADB — официальные platform-tools: скачиваются с сайта Google по кнопке, проверяются по контрольной сумме, локальный сервер работает на порту 5038.
+- Приложения устройства: тип, состояние, размер и кэш; очистка кэша всех приложений, очистка фоновой памяти, остановка, отключение и включение, удаление для текущего пользователя и восстановление. Предустановленные удаляются обратимо; системный интерфейс, настройки, установщик, лаунчер и клавиатура защищены. Root не нужен.
+
+**EN**
+- Antivirus/EDR and system processes are protected: the top-process panel no longer offers to end them, rules and quarantine do not apply to them even with an old or hand-added rule, and process sampling does not open protected processes (fewer KES self-defence entries).
+- The status bar shows the actual rights mode: “administrator” only when the rights are really present.
+- Load history is written in the background (the text is built on the UI thread), so the UI jitters less; the WMI collection in the PC passport is disposed.
+- Optimisations: a hidden card no longer updates its text, bars and tooltips (tray, alerts and history always run); per-core load, frequencies and per-process GPU are read only while the monitor/panel is open or the Black Box is recording; the PDH buffer is reused and the per-second tick allocates less (`EnsureDisks`, tooltips, suspect list, network). Same-conditions A/B: ≈0.27 % → ≈0.16–0.19 % of all cores (−35 %).
+- Dead code removed: unused `TrimFreed`/`TrimActive` (Sampler), `DashboardOpen` (WidgetDash), `Widget.Scale`, `FwBlock.IsBlocked` and `NetLog.DomainOf`; dead `Theme.Terminal` rendering branches (41 sites) collapsed. No behaviour change.
+- **“Android” tab**: connect to a phone, TV or TV box over Wi-Fi through network debugging (ADB), with no cable and no drivers. Address entry (port 5555 added automatically), local network discovery (mDNS and open port 5555), multiple devices, reconnection of saved ones. ADB is the official platform-tools: downloaded from Google's site by a button, verified by checksum, with the local server on port 5038.
+- Device apps: type, state, size and cache; clear the cache of all apps, free background memory, stop, disable and enable, remove for the current user and restore. Preinstalled apps are removed reversibly; system UI, settings, installer, launcher and keyboard are protected. Root is not required.
+
 ## 1.0.0 — 2026-12-08
 
 Первый выпуск. / First release.
