@@ -1,0 +1,32 @@
+# build output
+/SysWidget.exe
+/SysWidget.exe.config
+*.pdb
+*.obj
+*.tmp
+*.log
+*.zip
+SysWidget-*-portable/
+
+# local tool work folders
+bench-work/
+.backup/
+
+# user data (never commit)
+portable.flag
+state.json
+alerts.json
+window.json
+dashboard.json
+prefs.json
+traffic.json
+periph.json
+net.json
+history.txt
+error.log
+
+# editors / OS
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini

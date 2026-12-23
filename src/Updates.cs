@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Aleksey Sokolov
+// SysWidget - https://github.com/sokolov-alex-1988/SysWidget
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SysWidget
+{
+    /// <summary>Доступное обновление программы (из winget).</summary>
+    public sealed class AppUpdate
+    {
+        public string Name, Id, Version, Available;
+    }
+
+    /// <summary>
+    /// Проверка обновлений без прав администратора: Windows — через встроенный Windows
+    /// Update Agent (COM, поиск доступен обычному пользователю), программы — через winget.
+    /// Установку не делаем: Windows ставит обновления только с правами администратора,
+    /// а программы обновляет сам пользователь в видимом окне winget.
+    /// Результат запоминается, чтобы окно настроек не гоняло проверку при каждом открытии.
+    /// </summary>
+    public static class Updates
+    {
+        /// <summary>Программные обновления Windows (без драйверов): то, что Центр обновления показывает в основном списке.</summary>
+        public static List<string> WinTitles = new List<string>();
+        /// <summary>Необязательные драйверы: Центр обновления прячет их в «Дополнительных параметрах».</summary>
+        public static List<string> WinDrivers = new List<string>();
+        public static List<AppUpdate> Apps = new List<AppUpdate>();
+        /// <summary>Размер загрузки в байтах по тем же индексам, что WinTitles и WinDrivers (0 — Windows не сообщила). У программ (winget) размера нет.</summary>
+        public static List<long> WinSizes = new List<long>(), WinDriverSizes = new List<long>();
+        public static string WinError = "", AppError = "";
+        public static DateTime Checked = DateTime.MinValue;
+        public static volatile bool Busy;
+
+        // ---------------------------------------------------------------- Windows
+
+        /// <summary>
+        /// Неустановленные обновления: программные и драйверы раздельно. Драйверы Центр
+        /// обновления в основной список не включает, поэтому в «есть обновления» их не считаем.
+        /// Медленно (десятки секунд) — только из фона.
+        /// </summary>
+        /// <summary>
+        /// Правдоподобный предел размера загрузки. Для обновлений, доставляемых через UUP
+        /// (полные сборки Windows), Windows Update Agent в MaxDownloadSize возвращает сумму
+        /// всех файлов пакета — всех редакций и языков. Наблюдали 90,7 ГБ для ежемесячного
+        /// обновления KB5135566 (13 426 файлов), хотя реально скачивается в разы меньше.
+        /// Такие числа не показываем: лучше «—», чем ложные 90 ГБ.
+        /// </summary>
+        const long MaxPlausibleDownload = 10L * 1024 * 1024 * 1024;
+
+        static void CheckWindows(out List<string> software, out List<string> drivers, out string error, out List<long> softwareSizes, out List<long> driverSizes)
+        {
+            error = "";
+            software = new List<string>();
+            drivers = new List<string>();
+            softwareSizes = new List<long>();
+            driverSizes = new List<long>();
+            try
+            {
+                Type t = Type.GetTypeFromProgID("Microsoft.Update.Session");
+                if (t == null) { error = Lang.S("Windows Update Agent недоступен", "Windows Update Agent unavailable"); return; }
+                dynamic session = Activator.CreateInstance(t);
+                dynamic searcher = session.CreateUpdateSearcher();
+                dynamic result = searcher.Search("IsInstalled=0 and IsHidden=0");
+                int n = result.Updates.Count;
+                for (int i = 0; i < n; i++)
+                {
+                    dynamic u = result.Updates.Item(i);
+                    int type = (int)u.Type;                    // 1 — программное, 2 — драйвер
+                    long size = 0;
+                    try { size = (long)Convert.ToDecimal(u.MaxDownloadSize); } catch { }
+                    if (size < 0 || size > MaxPlausibleDownload) size = 0;      // см. MaxPlausibleDownload
+                    if (type == 2) { drivers.Add((string)u.Title); driverSizes.Add(size); }
+                    else { software.Add((string)u.Title); softwareSizes.Add(size); }
+                }
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("check windows updates", ex);
+                error = Lang.S("не удалось проверить (", "check failed (") + ex.Message.Trim() + ")";
+            }
+        }
+
+        // ----------------------------------------------------------------- winget
+
+        const string WingetArgs = "upgrade --include-unknown --disable-interactivity --accept-source-agreements";
+
+        /// <summary>
+        /// Одна попытка: запуск winget, ожидание с настоящим таймаутом (чтение вывода идёт
+        /// в фоне, иначе зависший winget завесил бы и ReadToEnd).
+        /// </summary>
+        static bool RunWinget(out string text, out int exitCode)
+        {
+            text = ""; exitCode = -1;
+            var psi = new ProcessStartInfo("winget.exe", WingetArgs);
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.StandardOutputEncoding = Encoding.UTF8;
+
+            using (Process p = Process.Start(psi))
+            {
+                string captured = "";
+                var reader = new System.Threading.Thread((System.Threading.ThreadStart)delegate
+                {
+                    try { captured = p.StandardOutput.ReadToEnd(); } catch { }
+                });
+                reader.IsBackground = true;
+                reader.Start();
+
+                if (!p.WaitForExit(90000))
+                {
+                    try { p.Kill(); } catch { }
+                    return false;
+                }
+                reader.Join(5000);
+                text = captured;
+                exitCode = p.ExitCode;
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Надёжность: таблица есть и разобрана — список; таблицы нет, winget завершился
+        /// кодом 0 — обновлений нет; любой другой исход (код ≠ 0, таймаут, таблица не
+        /// распознана) — ошибка, а не «всё актуально». Один повтор при сбое.
+        /// </summary>
+        static List<AppUpdate> CheckApps(out string error)
+        {
+            error = "";
+            try
+            {
+                for (int attempt = 1; attempt <= 2; attempt++)
+                {
+                    string text; int code;
+                    if (!RunWinget(out text, out code))
+                    {
+                        error = Lang.S("winget не ответил за 90 с", "winget did not answer in 90 s");
+                        continue;
+                    }
+
+                    List<AppUpdate> rows = ParseWinget(text);
+                    if (rows != null && rows.Count > 0) { error = ""; return rows; }   // нашли
+                    if (rows == null)
+                    {
+                        error = Lang.S("не удалось разобрать ответ winget", "could not parse winget output");
+                        continue;
+                    }
+                    if (code == 0) { error = ""; return rows; }                         // таблицы нет, код 0 — обновлений нет
+                    error = Lang.S("winget завершился с кодом 0x", "winget exited with code 0x") + code.ToString("X");
+                }
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                error = Lang.S("winget не установлен", "winget is not installed");
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("check app updates", ex);
+                error = Lang.S("не удалось проверить (", "check failed (") + ex.Message.Trim() + ")";
+            }
+            return new List<AppUpdate>();
+        }
+
+        /// <summary>
+        /// Таблица winget: заголовок, строка из дефисов, затем строки. Колонки режем по
+        /// позициям слов заголовка — так не зависит от языка и пробелов в названиях программ.
+        /// </summary>
+        public static List<AppUpdate> ParseWinget(string text)
+        {
+            var res = new List<AppUpdate>();
+            var lines = new List<string>();
+            foreach (string raw in text.Split('\n'))
+            {
+                // индикатор «- \ | /» winget рисует через \r: берём последнюю часть
+                string[] parts = raw.Split('\r');
+                string line = "";
+                for (int i = parts.Length - 1; i >= 0; i--)
+                    if (parts[i].Trim().Length > 0) { line = parts[i]; break; }
+                lines.Add(line.TrimEnd());
+            }
+
+            int dash = -1;
+            for (int i = 1; i < lines.Count; i++)
+                if (Regex.IsMatch(lines[i], "^-{10,}$") && lines[i - 1].Trim().Length > 0) { dash = i; break; }
+            if (dash < 0) return res;
+
+            var cols = new List<int>();
+            foreach (Match m in Regex.Matches(lines[dash - 1], @"\S+")) cols.Add(m.Index);
+            if (cols.Count < 4) return null;                // таблица есть, но формат незнакомый
+
+            for (int i = dash + 1; i < lines.Count; i++)
+            {
+                string l = lines[i];
+                if (l.Length <= cols[2]) break;          // пустая строка или итоговая надпись
+                string name = Cut(l, cols[0], cols[1]);
+                string id = Cut(l, cols[1], cols[2]);
+                string ver = Cut(l, cols[2], cols[3]);
+                string avail = Cut(l, cols[3], cols.Count > 4 ? cols[4] : l.Length);
+                if (id.Length == 0 || id.IndexOf(' ') >= 0) break;
+                res.Add(new AppUpdate { Name = name, Id = id, Version = ver, Available = avail });
+            }
+            return res.Count > 0 ? res : null;              // заголовок есть, а строк разобрать не удалось
+        }
+
+        static string Cut(string s, int from, int to)
+        {
+            if (from >= s.Length) return "";
+            if (to > s.Length) to = s.Length;
+            return s.Substring(from, to - from).Trim();
+        }
+
+        /// <summary>Обновить одну программу: видимое окно winget, чтобы пользователь видел запрос UAC.</summary>
+        public static void UpgradeApp(string id)
+        {
+            if (!Regex.IsMatch(id ?? "", @"^[A-Za-z0-9._+\-]+$")) return;   // id идёт в командную строку
+            try
+            {
+                var psi = new ProcessStartInfo("cmd.exe",
+                    "/c \"winget upgrade --id " + id + " --accept-source-agreements --accept-package-agreements & pause\"");
+                psi.UseShellExecute = true;
+                Process.Start(psi);
+            }
+            catch (Exception ex) { ErrorLog.Write("upgrade app", ex); }
+        }
+
+        /// <summary>Обновить все программы из списка: видимое окно winget (запрос UAC виден пользователю). Драйверы и Windows сюда не входят.</summary>
+        public static void UpgradeAll()
+        {
+            try
+            {
+                var psi = new ProcessStartInfo("cmd.exe",
+                    "/c \"winget upgrade --all --include-unknown --accept-source-agreements --accept-package-agreements & pause\"");
+                psi.UseShellExecute = true;
+                Process.Start(psi);
+            }
+            catch (Exception ex) { ErrorLog.Write("upgrade all", ex); }
+        }
+
+        /// <summary>Итог установки обновлений Windows.</summary>
+        public sealed class InstallResult
+        {
+            public int Installed, Failed;
+            public bool RebootRequired;
+            public string Error = "";
+            public List<string> Lines = new List<string>();
+        }
+
+        /// <summary>Идёт скачивание и установка обновлений Windows.</summary>
+        public static volatile bool Installing;
+
+        /// <summary>
+        /// Скачать и установить программные обновления Windows через Windows Update Agent. Драйверы и обновления, которым нужно
+        /// участие пользователя, пропускаются. Нужны права администратора (проверяет вызывающий). Работает в фоне, done зовётся
+        /// из фонового потока; после установки список обновлений перепроверяется сам.
+        /// </summary>
+        public static void InstallWindows(Action<InstallResult> done)
+        {
+            if (Busy || Installing) return;
+            Installing = true;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                var res = new InstallResult();
+                try { InstallWindowsCore(res); }
+                catch (Exception ex)
+                {
+                    ErrorLog.Write("install windows updates", ex);
+                    res.Error = ex.Message.Trim();
+                }
+                finally { Installing = false; }
+                Checked = DateTime.MinValue;        // список устарел
+                Run(null);                          // и сразу пересчитывается
+                if (done != null) done(res);
+            });
+        }
+
+        static void InstallWindowsCore(InstallResult res)
+        {
+            Type t = Type.GetTypeFromProgID("Microsoft.Update.Session");
+            if (t == null) { res.Error = Lang.S("Windows Update Agent недоступен", "Windows Update Agent unavailable"); return; }
+            dynamic session = Activator.CreateInstance(t);
+            dynamic searcher = session.CreateUpdateSearcher();
+            dynamic found = searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'");
+            Type ct = Type.GetTypeFromProgID("Microsoft.Update.UpdateColl");
+            dynamic pick = Activator.CreateInstance(ct);
+            int n = found.Updates.Count;
+            for (int i = 0; i < n; i++)
+            {
+                dynamic u = found.Updates.Item(i);
+                string title = (string)u.Title;
+                bool needInput = false;
+                try { needInput = (bool)u.InstallationBehavior.CanRequestUserInput; } catch { }
+                if (needInput) { res.Lines.Add(Lang.S("пропущено, нужно ваше участие: ", "skipped, needs your input: ") + title); continue; }
+                try { if (!(bool)u.EulaAccepted) u.AcceptEula(); } catch { }
+                pick.Add(u);
+            }
+            if ((int)pick.Count == 0) return;
+
+            dynamic downloader = session.CreateUpdateDownloader();
+            downloader.Updates = pick;
+            dynamic dr = downloader.Download();
+            int dcode = (int)dr.ResultCode;                  // 2 — успешно, 3 — с ошибками, 4 — не удалось, 5 — прервано
+            if (dcode == 4 || dcode == 5)
+            {
+                res.Error = Lang.S("не удалось скачать обновления (код 0x", "could not download the updates (code 0x") + ((int)dr.HResult).ToString("X") + ")";
+                return;
+            }
+
+            dynamic ready = Activator.CreateInstance(ct);
+            int pc = (int)pick.Count;
+            for (int i = 0; i < pc; i++)
+            {
+                dynamic u = pick.Item(i);
+                if ((bool)u.IsDownloaded) ready.Add(u);
+            }
+            int rc = (int)ready.Count;
+            if (rc == 0) { res.Error = Lang.S("обновления не скачались", "the updates were not downloaded"); return; }
+
+            dynamic installer = session.CreateUpdateInstaller();
+            installer.Updates = ready;
+            installer.AllowSourcePrompts = false;
+            try { installer.ForceQuiet = true; } catch { }
+            dynamic ir = installer.Install();
+            res.RebootRequired = (bool)ir.RebootRequired;
+            for (int k = 0; k < rc; k++)
+            {
+                dynamic ur = ir.GetUpdateResult(k);
+                int code = (int)ur.ResultCode;
+                string title = (string)ready.Item(k).Title;
+                if (code == 2 || code == 3) res.Installed++;
+                else { res.Failed++; res.Lines.Add(title + Lang.S(" — ошибка 0x", " — error 0x") + ((int)ur.HResult).ToString("X")); }
+            }
+        }
+
+        public static void OpenWindowsUpdate()
+        {
+            try { Process.Start(new ProcessStartInfo("ms-settings:windowsupdate") { UseShellExecute = true }); }
+            catch (Exception ex) { ErrorLog.Write("open windows update", ex); }
+        }
+
+        // ----------------------------------------------------------------- запуск
+
+        /// <summary>Проверить всё в фоне и позвать done в этом же потоке по окончании.</summary>
+        public static void Run(Action done)
+        {
+            if (Busy || Installing) return;
+            Busy = true;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate
+            {
+                List<string> sw = new List<string>(), dr = new List<string>();
+                List<long> sws = new List<long>(), drs = new List<long>();
+                string we = "", ae = "";
+                List<AppUpdate> a = new List<AppUpdate>();
+                try
+                {
+                    // Windows ищется долго, winget — быстро: идут параллельно
+                    var tw = new System.Threading.Thread((System.Threading.ThreadStart)delegate
+                    {
+                        List<string> s2, d2; string e2; List<long> z2, y2;
+                        CheckWindows(out s2, out d2, out e2, out z2, out y2);
+                        sw = s2; dr = d2; we = e2; sws = z2; drs = y2;
+                    });
+                    tw.IsBackground = true;
+                    tw.Start();
+                    a = CheckApps(out ae);
+                    tw.Join();
+                }
+                catch (Exception ex) { ErrorLog.Write("check updates", ex); }
+                finally
+                {
+                    WinTitles = sw; WinDrivers = dr; WinError = we; WinSizes = sws; WinDriverSizes = drs;
+                    Apps = a; AppError = ae;
+                    System.Threading.Thread.MemoryBarrier();      // списки — до отметки «проверено»: UI не увидит новые заголовки со старыми размерами
+                    Checked = DateTime.Now;
+                    Busy = false;
+                }
+                try { if (done != null) done(); } catch (Exception ex) { ErrorLog.Write("check updates done", ex); }
+            });
+        }
+    }
+}

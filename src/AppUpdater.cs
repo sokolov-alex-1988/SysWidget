@@ -1,0 +1,362 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Aleksey Sokolov
+// SysWidget - https://github.com/sokolov-alex-1988/SysWidget
+
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace SysWidget
+{
+    /// <summary>
+    /// Самообновление виджета из официального GitHub-релиза: проверка последнего релиза
+    /// (api.github.com), скачивание portable-zip, необязательная проверка .sha256, затем
+    /// установка в видимом окне PowerShell (распаковка, замена файлов после выхода виджета,
+    /// запуск новой версии, по желанию — ярлык на рабочем столе).
+    /// </summary>
+    public static class AppUpdater
+    {
+        public const string Repo = "sokolov-alex-1988/SysWidget";
+        const string ApiLatest = "https://api.github.com/repos/" + Repo + "/releases/latest";
+
+        public sealed class ReleaseInfo
+        {
+            public string Tag = "";
+            public string Version = "";
+            public string ZipUrl = "";
+            public string ShaUrl = "";
+            public bool Newer;
+        }
+
+        public static string CurrentExeDir()
+        {
+            try { return Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location); }
+            catch { return AppPaths.AppDir; }
+        }
+
+        public static bool SameDir(string a, string b)
+        {
+            try
+            {
+                string pa = Path.GetFullPath(a).TrimEnd('\\', '/');
+                string pb = Path.GetFullPath(b).TrimEnd('\\', '/');
+                return string.Equals(pa, pb, StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
+        public static string DefaultZipPath(string version)
+        {
+            string dir = AppPaths.File_("update");
+            return Path.Combine(dir, "SysWidget-" + (version ?? "new") + "-portable.zip");
+        }
+
+        static int[] ParseVer(string s)
+        {
+            var res = new int[4];
+            if (string.IsNullOrEmpty(s)) return res;
+            s = s.Trim();
+            if (s.Length > 0 && (s[0] == 'v' || s[0] == 'V')) s = s.Substring(1);
+            int cut = s.IndexOfAny(new[] { '-', '+', ' ' });
+            if (cut >= 0) s = s.Substring(0, cut);
+            string[] parts = s.Split('.');
+            for (int i = 0; i < parts.Length && i < res.Length; i++)
+            {
+                int v;
+                if (int.TryParse(parts[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out v)) res[i] = v;
+            }
+            return res;
+        }
+
+        /// <summary>Сравнение версий: &gt;0 — a новее b, 0 — равны, &lt;0 — a старше b.</summary>
+        public static int CompareVersions(string a, string b)
+        {
+            int[] x = ParseVer(a), y = ParseVer(b);
+            for (int i = 0; i < 4; i++)
+            {
+                if (x[i] != y[i]) return x[i] > y[i] ? 1 : -1;
+            }
+            return 0;
+        }
+
+        public static string ParseLatest(string json, out ReleaseInfo info)
+        {
+            info = null;
+            if (string.IsNullOrEmpty(json)) return Lang.S("Пустой ответ GitHub.", "Empty response from GitHub.");
+            string t = json.Replace("\\/", "/");
+            Match mt = Regex.Match(t, "\"tag_name\"\\s*:\\s*\"([^\"]+)\"");
+            if (!mt.Success) return Lang.S("GitHub вернул неожиданный ответ (нет tag_name).", "Unexpected response from GitHub (no tag_name).");
+            string tag = mt.Groups[1].Value;
+            string ver = tag.Length > 0 && (tag[0] == 'v' || tag[0] == 'V') ? tag.Substring(1) : tag;
+            string zip = "", sha = "", anyZip = "";
+            foreach (Match m in Regex.Matches(t, "\"browser_download_url\"\\s*:\\s*\"([^\"]+)\""))
+            {
+                string u = m.Groups[1].Value;
+                if (u.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase)) { if (sha.Length == 0) sha = u; continue; }
+                if (u.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (anyZip.Length == 0) anyZip = u;
+                    if (zip.Length == 0 && u.IndexOf("portable", StringComparison.OrdinalIgnoreCase) >= 0) zip = u;
+                }
+            }
+            if (zip.Length == 0) zip = anyZip;
+            if (zip.Length == 0) return Lang.S("В последнем релизе GitHub нет zip-архива.", "The latest GitHub release has no zip archive.");
+            info = new ReleaseInfo { Tag = tag, Version = ver, ZipUrl = zip, ShaUrl = sha, Newer = CompareVersions(ver, BuildInfo.Version) > 0 };
+            return "";
+        }
+
+        /// <summary>Проверить последний релиз на GitHub (синхронно; вызывать из фонового потока).</summary>
+        public static string Check(out ReleaseInfo info)
+        {
+            info = null;
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                var req = (HttpWebRequest)WebRequest.Create(ApiLatest);
+                req.UserAgent = "SysWidget/" + BuildInfo.Version;
+                req.Accept = "application/vnd.github+json";
+                req.Timeout = 15000;
+                req.ReadWriteTimeout = 15000;
+                string json;
+                using (WebResponse resp = req.GetResponse())
+                using (Stream st = resp.GetResponseStream())
+                using (var sr = new StreamReader(st, Encoding.UTF8))
+                    json = sr.ReadToEnd();
+                return ParseLatest(json, out info);
+            }
+            catch (WebException ex)
+            {
+                return Lang.S("Не удалось проверить обновления: ", "Could not check for updates: ") + ex.Message;
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("update check", ex);
+                return Lang.S("Не удалось проверить обновления: ", "Could not check for updates: ") + ex.Message;
+            }
+        }
+
+        static string Hex(byte[] b)
+        {
+            var sb = new StringBuilder(b.Length * 2);
+            foreach (byte x in b) sb.Append(x.ToString("x2", CultureInfo.InvariantCulture));
+            return sb.ToString();
+        }
+
+        public static string Sha256Of(string path)
+        {
+            using (FileStream fs = File.OpenRead(path))
+            using (var sha = new SHA256Managed())
+                return Hex(sha.ComputeHash(fs));
+        }
+
+        /// <summary>Проверка структуры архива: корректный zip, есть SysWidget.exe, нет опасных путей.</summary>
+        public static string VerifyZip(string zipPath)
+        {
+            try
+            {
+                using (ZipArchive z = ZipFile.OpenRead(zipPath))
+                {
+                    bool exe = false;
+                    foreach (ZipArchiveEntry e in z.Entries)
+                    {
+                        string n = (e.FullName ?? "").Replace('\\', '/');
+                        if (n.StartsWith("/", StringComparison.Ordinal) || n.IndexOf("../", StringComparison.Ordinal) >= 0 || n.Equals("..", StringComparison.Ordinal))
+                            return Lang.S("Архив содержит недопустимые пути.", "The archive contains unsafe paths.");
+                        if (n.Equals("SysWidget.exe", StringComparison.OrdinalIgnoreCase) || n.EndsWith("/SysWidget.exe", StringComparison.OrdinalIgnoreCase)) exe = true;
+                    }
+                    if (!exe) return Lang.S("В архиве нет SysWidget.exe.", "The archive has no SysWidget.exe.");
+                }
+                return "";
+            }
+            catch (Exception ex)
+            {
+                return Lang.S("Архив повреждён или это не zip: ", "The archive is damaged or not a zip: ") + ex.Message;
+            }
+        }
+
+        /// <summary>Скачать архив обновления, проверить zip и (если к релизу приложен) SHA-256.</summary>
+        public static string DownloadAndVerify(ReleaseInfo rel, string zipPath, Action<long, long> progress)
+        {
+            try
+            {
+                if (rel == null || string.IsNullOrEmpty(rel.ZipUrl)) return Lang.S("Не указана ссылка на архив.", "No archive URL.");
+                string dir = Path.GetDirectoryName(zipPath);
+                Directory.CreateDirectory(dir);
+                try
+                {
+                    foreach (string old in Directory.GetFiles(dir, "*.zip")) { try { File.Delete(old); } catch { } }
+                }
+                catch { }
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                string shaExpected = "";
+                if (!string.IsNullOrEmpty(rel.ShaUrl))
+                {
+                    try
+                    {
+                        using (var wc = new WebClient())
+                        {
+                            wc.Headers.Add("User-Agent", "SysWidget/" + BuildInfo.Version);
+                            string shaText = wc.DownloadString(rel.ShaUrl);
+                            Match m = Regex.Match(shaText ?? "", "[A-Fa-f0-9]{64}");
+                            if (m.Success) shaExpected = m.Value.ToLowerInvariant();
+                        }
+                    }
+                    catch (Exception ex) { ErrorLog.Write("update sha download", ex); }
+                }
+                using (var wc = new WebClient())
+                {
+                    wc.Headers.Add("User-Agent", "SysWidget/" + BuildInfo.Version);
+                    wc.DownloadProgressChanged += delegate(object s, DownloadProgressChangedEventArgs e)
+                    {
+                        if (progress != null) progress(e.BytesReceived, e.TotalBytesToReceive);
+                    };
+                    wc.DownloadFile(rel.ZipUrl, zipPath);
+                }
+                if (!File.Exists(zipPath) || new FileInfo(zipPath).Length == 0)
+                    return Lang.S("Файл обновления не скачался (пустой).", "The update file was not downloaded (empty).");
+                string zerr = VerifyZip(zipPath);
+                if (zerr.Length > 0) { TryDelete(zipPath); return zerr; }
+                if (shaExpected.Length > 0)
+                {
+                    string got = Sha256Of(zipPath);
+                    if (!string.Equals(got, shaExpected, StringComparison.OrdinalIgnoreCase))
+                    {
+                        TryDelete(zipPath);
+                        return Lang.S("Контрольная сумма архива не совпала — файл повреждён или подменён.", "Archive checksum mismatch — the file is damaged or tampered with.");
+                    }
+                }
+                return "";
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("update download", ex);
+                return Lang.S("Не удалось скачать обновление: ", "Could not download the update: ") + ex.Message;
+            }
+        }
+
+        static void TryDelete(string p)
+        {
+            try { if (File.Exists(p)) File.Delete(p); } catch { }
+        }
+
+        static string Q(string s) { return "'" + (s ?? "").Replace("'", "''") + "'"; }
+
+        static string BuildScript()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("param([int]$WaitPid, [string]$Target, [string]$Zip, [int]$Shortcut, [int]$Portable)");
+            sb.AppendLine("$ErrorActionPreference = 'Stop'");
+            sb.AppendLine("try {");
+            sb.AppendLine("  Write-Host ''");
+            sb.AppendLine("  Write-Host " + Q(Lang.S("SysWidget — установка обновления", "SysWidget — installing update")) + " -ForegroundColor Cyan");
+            sb.AppendLine("  Write-Host " + Q(Lang.S("Ожидаю закрытия текущей версии…", "Waiting for the current version to close…")));
+            sb.AppendLine("  $deadline = (Get-Date).AddSeconds(40)");
+            sb.AppendLine("  while ((Get-Date) -lt $deadline) {");
+            sb.AppendLine("    $p = Get-Process -Id $WaitPid -ErrorAction SilentlyContinue");
+            sb.AppendLine("    if (-not $p) { break }");
+            sb.AppendLine("    Start-Sleep -Milliseconds 300");
+            sb.AppendLine("  }");
+            sb.AppendLine("  if (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue) { throw " + Q(Lang.S("SysWidget всё ещё работает — закройте его и повторите.", "SysWidget is still running — close it and try again.")) + " }");
+            sb.AppendLine("  Write-Host " + Q(Lang.S("Распаковываю архив…", "Unpacking the archive…")));
+            sb.AppendLine("  $tmp = Join-Path ([IO.Path]::GetTempPath()) ('SysWidgetUpdate-' + [Guid]::NewGuid().ToString('N'))");
+            sb.AppendLine("  Expand-Archive -LiteralPath $Zip -DestinationPath $tmp -Force");
+            sb.AppendLine("  $src = Join-Path $tmp 'SysWidget'");
+            sb.AppendLine("  if (-not (Test-Path -LiteralPath (Join-Path $src 'SysWidget.exe'))) { throw " + Q(Lang.S("В архиве нет папки SysWidget с программой.", "The archive has no SysWidget folder with the program.")) + " }");
+            sb.AppendLine("  Write-Host ((" + Q(Lang.S("Устанавливаю файлы в ", "Installing files to ")) + ") + $Target)");
+            sb.AppendLine("  New-Item -ItemType Directory -Path $Target -Force | Out-Null");
+            sb.AppendLine("  foreach ($f in @('SysWidget.exe','SysWidget.exe.config','icon.ico','README.md','CHANGELOG.md','LICENSE')) {");
+            sb.AppendLine("    $p = Join-Path $src $f");
+            sb.AppendLine("    if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination (Join-Path $Target $f) -Force }");
+            sb.AppendLine("  }");
+            sb.AppendLine("  $doc = Get-ChildItem -LiteralPath $src -Filter '*.txt' -File | Where-Object { $_.Name -notlike 'SysWidget*' } | Select-Object -First 1");
+            sb.AppendLine("  if ($doc) { Copy-Item -LiteralPath $doc.FullName -Destination (Join-Path $Target $doc.Name) -Force }");
+            sb.AppendLine("  if ($Portable -eq 1) {");
+            sb.AppendLine("    $pf = Join-Path $src 'portable.flag'");
+            sb.AppendLine("    if (Test-Path -LiteralPath $pf) { Copy-Item -LiteralPath $pf -Destination (Join-Path $Target 'portable.flag') -Force }");
+            sb.AppendLine("  }");
+            sb.AppendLine("  Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue");
+            sb.AppendLine("  if ($Shortcut -eq 1) {");
+            sb.AppendLine("    Write-Host " + Q(Lang.S("Создаю ярлык на рабочем столе…", "Creating a desktop shortcut…")));
+            sb.AppendLine("    $ws = New-Object -ComObject WScript.Shell");
+            sb.AppendLine("    $lnk = $ws.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'SysWidget.lnk'))");
+            sb.AppendLine("    $lnk.TargetPath = Join-Path $Target 'SysWidget.exe'");
+            sb.AppendLine("    $lnk.WorkingDirectory = $Target");
+            sb.AppendLine("    $lnk.IconLocation = (Join-Path $Target 'icon.ico') + ',0'");
+            sb.AppendLine("    $lnk.Description = 'SysWidget'");
+            sb.AppendLine("    $lnk.Save()");
+            sb.AppendLine("  }");
+            sb.AppendLine("  Write-Host " + Q(Lang.S("Готово. Запускаю новую версию…", "Done. Starting the new version…")) + " -ForegroundColor Green");
+            sb.AppendLine("  Start-Process -FilePath 'explorer.exe' -ArgumentList ('\"' + (Join-Path $Target 'SysWidget.exe') + '\"')");
+            sb.AppendLine("  Start-Sleep -Seconds 3");
+            sb.AppendLine("} catch {");
+            sb.AppendLine("  Write-Host ((" + Q(Lang.S("Ошибка: ", "Error: ")) + ") + $_.Exception.Message) -ForegroundColor Red");
+            sb.AppendLine("  Read-Host " + Q(Lang.S("Нажмите Enter, чтобы закрыть", "Press Enter to close")));
+            sb.AppendLine("  exit 1");
+            sb.AppendLine("}");
+            return sb.ToString();
+        }
+
+        /// <summary>Можно ли писать в папку без прав администратора (пробный файл).</summary>
+        public static bool CanWriteTarget(string targetDir)
+        {
+            try
+            {
+                if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
+                string probe = Path.Combine(targetDir, ".sw-write-test-" + Guid.NewGuid().ToString("N"));
+                File.WriteAllText(probe, "x");
+                File.Delete(probe);
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>
+        /// Запустить видимое окно PowerShell с установкой: ждёт выхода процесса WaitPid, распаковывает zip,
+        /// копирует файлы в targetDir, по желанию создаёт ярлык и запускает новую версию.
+        /// Если папка защищена (Program Files), окно запускается с запросом UAC.
+        /// </summary>
+        public static string StartInstall(string zipPath, string targetDir, bool shortcut, int waitPid)
+        {
+            try
+            {
+                targetDir = Path.GetFullPath(targetDir).TrimEnd('\\', '/');
+                if (targetDir.Length == 0) return Lang.S("Не выбрана папка установки.", "No install folder selected.");
+                if (!File.Exists(zipPath)) return Lang.S("Архив обновления не найден.", "The update archive was not found.");
+                string scriptDir = Path.GetDirectoryName(zipPath);
+                Directory.CreateDirectory(scriptDir);
+                string script = Path.Combine(scriptDir, "install-update.ps1");
+                File.WriteAllText(script, BuildScript(), new UTF8Encoding(true));
+                string cur = CurrentExeDir();
+                bool portable = SameDir(targetDir, cur) ? File.Exists(Path.Combine(targetDir, "portable.flag")) : true;
+                bool needAdmin = !CanWriteTarget(targetDir);
+                string args = "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\" -WaitPid " + waitPid
+                    + " -Target \"" + targetDir + "\" -Zip \"" + Path.GetFullPath(zipPath) + "\" -Shortcut " + (shortcut ? 1 : 0)
+                    + " -Portable " + (portable ? 1 : 0);
+                var psi = new ProcessStartInfo("powershell.exe", args);
+                psi.UseShellExecute = true;
+                psi.WindowStyle = ProcessWindowStyle.Normal;
+                if (needAdmin) psi.Verb = "runas";
+                Process.Start(psi);
+                return "";
+            }
+            catch (Win32Exception ex)
+            {
+                if (ex.NativeErrorCode == 1223) return Lang.S("Запрос прав администратора отклонён.", "The administrator prompt was declined.");
+                return ex.Message;
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("update start install", ex);
+                return ex.Message;
+            }
+        }
+    }
+}
