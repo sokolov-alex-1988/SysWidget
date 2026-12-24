@@ -25,7 +25,7 @@ The script downloads the latest release, verifies its SHA-256, unpacks to `%LOCA
 
 ### Manually / portable
 
-1. Download `SysWidget-1.1.0-portable.zip` from Releases.
+1. Download `SysWidget-1.1.1-portable.zip` from Releases.
 2. Unpack into any writable folder (not `Program Files`).
 3. Run `SysWidget.exe`. If SmartScreen appears, choose “More info” → “Run anyway” (the file is not code-signed).
 4. To keep settings next to the exe (USB stick), create an empty `portable.flag` file beside it.
