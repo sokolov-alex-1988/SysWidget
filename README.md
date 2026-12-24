@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/C%23-5%20%C2%B7%20WPF-239120?style=flat-square" alt="C# 5 / WPF">
   <img src="https://img.shields.io/badge/license-GPLv3-blue?style=flat-square" alt="License: GPLv3">
   <img src="https://img.shields.io/badge/telemetry-none-success?style=flat-square" alt="No telemetry">
-  <img src="https://img.shields.io/badge/version-1.0.0-brightgreen?style=flat-square" alt="Version 1.0.0">
+  <img src="https://img.shields.io/badge/version-1.1.0-brightgreen?style=flat-square" alt="Version 1.1.0">
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
 
 **Или вручную:**
 
-1. Скачайте `SysWidget-1.0.0-portable.zip` из раздела [Releases](https://github.com/sokolov-alex-1988/SysWidget/releases) и распакуйте в папку, доступную на запись (не в `Program Files`).
+1. Скачайте `SysWidget-1.1.0-portable.zip` из раздела [Releases](https://github.com/sokolov-alex-1988/SysWidget/releases) и распакуйте в папку, доступную на запись (не в `Program Files`).
 2. Запустите `SysWidget.exe`. Если Windows пишет «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить всё равно» — это обычное предупреждение для файла без цифровой подписи.
 
 > Переносной режим: пустой файл `portable.flag` рядом с `SysWidget.exe` — настройки и история будут храниться в этой же папке.
@@ -136,7 +136,7 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
 
 **Or manually:**
 
-1. Download `SysWidget-1.0.0-portable.zip` from [Releases](https://github.com/sokolov-alex-1988/SysWidget/releases) and unpack it into a folder you can write to (not `Program Files`).
+1. Download `SysWidget-1.1.0-portable.zip` from [Releases](https://github.com/sokolov-alex-1988/SysWidget/releases) and unpack it into a folder you can write to (not `Program Files`).
 2. Run `SysWidget.exe`. If Windows says “Windows protected your PC”, click “More info” → “Run anyway” — this is the usual warning for an unsigned file.
 
 > Portable mode: put an empty `portable.flag` file next to `SysWidget.exe` and settings and history will live in the same folder.
