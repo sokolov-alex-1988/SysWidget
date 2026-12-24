@@ -74,13 +74,13 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
 
 ### 🔒 Приватность
 
-Никакой телеметрии, аккаунтов и облака. Сеть используется только по вашему действию: проверка и установка обновлений, ping узла из `net.json`, определение имени хоста по кнопке, поиск в интернете и отчёт VirusTotal (открывается обычный браузер, виджет лишь считает SHA-256 файла), локальная веб-панель в вашей сети, загрузка ADB с `dl.google.com`. Настройки и история лежат у вас: `%LOCALAPPDATA%\SysWidget` или рядом с exe в переносном режиме. Папку можно удалить в любой момент.
+Никакой телеметрии, аккаунтов и облака. Сеть используется только по вашему действию: проверка и установка обновлений, ping узла из `net.json`, определение имени хоста по кнопке, поиск в интернете и отчёт VirusTotal (открывается обычный браузер, виджет лишь считает SHA-256 файла), локальная веб-панель в вашей сети (только приватные адреса LAN: 10.x, 172.16–31.x, 192.168.x), загрузка ADB с `dl.google.com`. Настройки и история лежат у вас: `%LOCALAPPDATA%\SysWidget` или рядом с exe в переносном режиме. Папку можно удалить в любой момент.
 
 ### 💻 Требования
 
 - Windows 10 (1903 и новее) или Windows 11.
 - .NET Framework 4.8 (уже входит в эти версии Windows).
-- Права администратора не обязательны; «Режим администратора» включается в настройках по желанию — один запрос UAC.
+- Права администратора не обязательны; «Режим администратора» включается в настройках по желанию — один запрос UAC. Включать его можно только для установленной в `Program Files` версии: из папки, доступной на запись обычным программам, задача не создаётся из-за риска подмены exe.
 
 ### 🛠️ Сборка из исходников
 
@@ -168,13 +168,13 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
 
 ### 🔒 Privacy
 
-No telemetry, accounts or cloud. The network is used only on your action: update check and install, pinging the host from `net.json`, host-name lookup by a button, web search and VirusTotal reports (your regular browser opens; the widget only computes the file SHA-256), the local web panel in your own network, and the ADB download from `dl.google.com`. Settings and history stay with you: `%LOCALAPPDATA%\SysWidget` or next to the exe in portable mode. You can delete that folder at any time.
+No telemetry, accounts or cloud. The network is used only on your action: update check and install, pinging the host from `net.json`, host-name lookup by a button, web search and VirusTotal reports (your regular browser opens; the widget only computes the file SHA-256), the local web panel in your own network (private LAN addresses only: 10.x, 172.16–31.x, 192.168.x), and the ADB download from `dl.google.com`. Settings and history stay with you: `%LOCALAPPDATA%\SysWidget` or next to the exe in portable mode. You can delete that folder at any time.
 
 ### 💻 Requirements
 
 - Windows 10 (1903 or newer) or Windows 11.
 - .NET Framework 4.8 (already included in these Windows versions).
-- Administrator rights are not required; optional “Administrator mode” can be enabled in Settings with a single UAC prompt.
+- Administrator rights are not required; optional “Administrator mode” can be enabled in Settings with a single UAC prompt. It can be enabled only for a copy installed in `Program Files`: for a folder writable by ordinary programs the task is not created because the exe could be replaced.
 
 ### 🛠️ Build from source
 

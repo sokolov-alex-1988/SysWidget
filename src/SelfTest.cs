@@ -42,7 +42,9 @@ namespace SysWidget
                 case "--box-test": text = BoxTest(); break;
                 case "--iw-test": text = InstallWatchTest(); break;
                 case "--core-test": text = CoreTest(); break;
-                case "--perf-test": text = PerfTest(); break;
+                case "--perf-test": text = PerfTest(args.Length > 1 ? Path.GetDirectoryName(Path.GetFullPath(args[1])) : Path.GetTempPath()); break;
+                case "--update-test": text = UpdateTest(args[1], args.Length > 2 ? args[2] : null); break;
+                case "--uninstall-test": text = UninstallTest(args[1]); break;
                 case "--care-test": text = CareTest(); break;
                 case "--web-test": text = WebTest(); break;
                 case "--syswatch-test": text = SysWatchTest(); break;
@@ -239,12 +241,13 @@ namespace SysWidget
         }
 
         /// <summary>Замеры стоимости горячих путей (для A/B-сравнения через bench.ps1).</summary>
-        static string PerfTest()
+        static string PerfTest(string dir)
         {
             var sb = new StringBuilder();
             var sw = Stopwatch.StartNew();
             for (int i = 0; i < 10; i++) { var fs = new FastProcSampler(); fs.Sample(); }
             sb.AppendLine("fastproc_avg_ms=" + (sw.Elapsed.TotalMilliseconds / 10).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+            try { sb.AppendLine(HistPerf(dir)); } catch (Exception ex) { sb.AppendLine("hist_perf_error=" + ex.Message); }
             SysStats prev = WebPanel.Stats;
             WebPanel.Stats = new SysStats { Cpu = 42.5, RamPct = 55, RamUsedGB = 8.8, RamTotalGB = 16, DiskPct = 10, HasGpu = true, Gpu = 12.5, NetRxMBs = 1, NetTxMBs = 0.5 };
             sw = Stopwatch.StartNew();
@@ -261,6 +264,130 @@ namespace SysWidget
             sb.AppendLine("jsoncheck_avg_ms=" + (sw.Elapsed.TotalMilliseconds / 5000).ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture));
             sb.AppendLine("ws_mb=" + (Process.GetCurrentProcess().WorkingSet64 / 1048576));
             return sb.ToString();
+        }
+
+        /// <summary>Проверка самообновления: последний релиз с GitHub, скачивание и сверка SHA-256; с папкой — запуск установки.</summary>
+        static string UpdateTest(string resultPath, string installDir)
+        {
+            var sb = new StringBuilder();
+            try
+            {
+                AppUpdater.ReleaseInfo rel;
+                string err = AppUpdater.Check(out rel);
+                sb.AppendLine("check_err=[" + err + "] version=" + rel.Version + " newer=" + rel.Newer + " sha_asset=" + (rel.ShaUrl ?? ""));
+                bool okCheck = err.Length == 0 && rel.Version.Length > 0 && rel.ZipUrl.Length > 0;
+                sb.AppendLine("PASS update-check=" + okCheck);
+                if (!okCheck) return sb.ToString();
+
+                string dir = Path.GetDirectoryName(Path.GetFullPath(resultPath));
+                string zip = Path.Combine(dir, "update-test-" + rel.Version + ".zip");
+                try { if (File.Exists(zip)) File.Delete(zip); } catch { }
+                string derr = AppUpdater.DownloadAndVerify(rel, zip, null);
+                string got = File.Exists(zip) ? AppUpdater.Sha256Of(zip) : "";
+                bool okDl = derr.Length == 0 && got.Length == 64 && string.Equals(got, rel.Sha256, StringComparison.OrdinalIgnoreCase);
+                sb.AppendLine("download_err=[" + derr + "] sha_match=" + okDl + " bytes=" + (File.Exists(zip) ? new FileInfo(zip).Length : 0));
+                sb.AppendLine("PASS update-download=" + okDl);
+                if (string.IsNullOrEmpty(installDir) || !okDl) { try { File.Delete(zip); } catch { } return sb.ToString(); }
+
+                string bad = AppUpdater.StartInstall(zip, installDir, false, 1, "0000");
+                sb.AppendLine("PASS update-bad-sha-refused=" + (bad.Length > 0));
+                string target = Path.GetFullPath(installDir);
+                string exe = Path.Combine(target, "SysWidget.exe");
+                sb.AppendLine("target_before=" + (File.Exists(exe) ? AppUpdater.Sha256Of(exe) : "missing"));
+                string serr = AppUpdater.StartInstall(zip, target, false, Process.GetCurrentProcess().Id, rel.Sha256);
+                sb.AppendLine("install_err=[" + serr + "]");
+                sb.AppendLine("PASS update-install-start=" + (serr.Length == 0));
+                return sb.ToString();
+            }
+            catch (Exception ex) { sb.AppendLine("FAIL update-test: " + ex.Message); return sb.ToString(); }
+        }
+
+        /// <summary>
+        /// Проверка скрипта деинсталлятора на dummy-папках: обычные файлы удаляются, а junction внутри папки данных
+        /// удаляется как ссылка — цель junction и её файлы остаются целы.
+        /// </summary>
+        static string UninstallTest(string resultPath)
+        {
+            var sb = new StringBuilder();
+            string dir = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(resultPath)), "uninstall-test");
+            try
+            {
+                if (Directory.Exists(dir))
+                {
+                    // прошлый прогон мог оставить junction — снимаем его, не трогая цель
+                    try { Directory.Delete(Path.Combine(dir, "data", "link"), false); } catch { }
+                    Directory.Delete(dir, true);
+                }
+            }
+            catch { }
+            Directory.CreateDirectory(dir);
+            string data = Path.Combine(dir, "data");
+            string app = Path.Combine(dir, "app");
+            string target = Path.Combine(dir, "target");
+            Directory.CreateDirectory(Path.Combine(data, "sub"));
+            Directory.CreateDirectory(app);
+            Directory.CreateDirectory(target);
+            File.WriteAllText(Path.Combine(data, "a.txt"), "a");
+            File.WriteAllText(Path.Combine(data, "sub", "b.txt"), "b");
+            File.WriteAllText(Path.Combine(target, "keep.txt"), "keep");
+            File.WriteAllText(Path.Combine(app, "app-file.bin"), "x");
+            // junction на папку вне данных (как у пользователя: ссылка на рабочую папку)
+            var psi = new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + Path.Combine(data, "link") + "\" \"" + target + "\"");
+            psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+            using (Process p = Process.Start(psi)) { p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd(); p.WaitForExit(10000); }
+            bool junction = Directory.Exists(Path.Combine(data, "link"));
+            sb.AppendLine("junction=" + junction);
+
+            string script = Path.Combine(dir, "test-uninstall.ps1");
+            File.WriteAllText(script, Uninstall.TestScript(new[] { data, app }), new UTF8Encoding(true));
+            var rpsi = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\"");
+            rpsi.UseShellExecute = false; rpsi.CreateNoWindow = true;
+            using (Process p = Process.Start(rpsi)) { p.WaitForExit(40000); }
+
+            bool dataGone = !Directory.Exists(data);
+            bool appGone = !Directory.Exists(app);
+            bool targetKept = File.Exists(Path.Combine(target, "keep.txt"));
+            sb.AppendLine("data_gone=" + dataGone + " app_gone=" + appGone + " junction_target_kept=" + targetKept);
+            sb.AppendLine("PASS uninstall-script=" + (junction && dataGone && appGone && targetKept));
+            try { Directory.Delete(dir, true); } catch { }
+            return sb.ToString();
+        }
+
+        /// <summary>Замер полного кольца истории (2880 минут): чтение файла и сериализация на UI-потоке.</summary>
+        static string HistPerf(string dir)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            string f = Path.Combine(dir, "hist-perf.txt");
+            long now = DateTime.UtcNow.Ticks / TimeSpan.TicksPerMinute;
+            int rows = SysWidget.History.LongMinutes;
+            long first = now - (rows - 1);
+            var sb = new StringBuilder();
+            sb.Append("SWH1\n");
+            for (int key = 0; key < 8; key++)
+            {
+                sb.Append("K|").Append(key.ToString(inv)).Append('|').Append(first.ToString(inv)).Append('|');
+                for (int i = 0; i < rows; i++) { if (i > 0) sb.Append(','); sb.Append(i % 7 == 0 ? "-" : "12.5"); }
+                sb.Append('|');
+                for (int i = 0; i < rows; i++) { if (i > 0) sb.Append(','); sb.Append(i % 7 == 0 ? "-" : "25"); }
+                sb.Append('\n');
+            }
+            for (int i = 0; i < rows; i++)
+            {
+                long mm = first + i;
+                sb.Append("T|").Append(mm.ToString(inv)).Append("|60\n");
+                for (int k = 0; k < 4; k++)
+                    sb.Append("P|").Append(mm.ToString(inv)).Append("|proc").Append(k.ToString(inv)).Append("|5.5|120|1.2|3\n");
+            }
+            File.WriteAllText(f, sb.ToString(), Encoding.UTF8);
+            var sw = Stopwatch.StartNew();
+            var h = new SysWidget.History();
+            h.Load(f);
+            double loadMs = sw.Elapsed.TotalMilliseconds;
+            sw = Stopwatch.StartNew();
+            int len = h.Serialize().Length;
+            double serMs = sw.Elapsed.TotalMilliseconds;
+            try { File.Delete(f); } catch { }
+            return "hist_rows=" + rows + " hist_load_ms=" + loadMs.ToString("0.0", inv) + " hist_serialize_ms=" + serMs.ToString("0.0", inv) + " hist_len=" + len;
         }
 
         /// <summary>Проверка новой волны: предложения правил, дубликаты, пакет настроек, сводка за сутки, обновления Windows.</summary>

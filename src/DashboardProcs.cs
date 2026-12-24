@@ -476,15 +476,18 @@ namespace SysWidget
         void ProcFreeMemory(ProcRow r)
         {
             if (r == null) { ProcMessage(Lang.S("Выберите процесс в списке.", "Select a process in the list.")); return; }
-            int failed = 0;
+            int failed = 0, skipped = 0;
             foreach (ProcRow x in ProcTargets(r))
             {
+                // антивирусы и защищённые системные процессы не сбрасываем: самозащита KES считает это атакой
+                if (!ProcessPanel.CanClose(x.Name)) { skipped++; continue; }
                 IntPtr h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, false, x.Pid);
                 if (h == IntPtr.Zero) { failed++; continue; }
                 try { EmptyWorkingSet(h); }
                 finally { CloseHandle(h); }
             }
             if (failed > 0) ProcMessage(Lang.S("Нет доступа к процессам: ", "No access to processes: ") + failed + ProcRightsHint());
+            else if (skipped > 0) ProcMessage(Lang.S("Пропущены защищённые процессы: ", "Protected processes skipped: ") + skipped);
             ProcRefreshSoon();
         }
 

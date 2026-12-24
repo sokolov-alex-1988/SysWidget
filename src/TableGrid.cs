@@ -41,6 +41,7 @@ namespace SysWidget
         bool _desc;
         string _selKey = "";
         int _hoverRow = -1;
+        long _hoverLastMs;
         double _vOff, _hOff;
         int _resizeCol = -1;
         double _resizeStartX, _resizeStartW;
@@ -88,10 +89,10 @@ namespace SysWidget
             FocusVisualStyle = null;
             ClipToBounds = true;
             AddVisualChild(_hoverVis);
-            Loaded += delegate { if (IsVisible) HookHoverSync(); };
+            Loaded += delegate { if (IsVisible && IsMouseOver) TouchHover(); };
             IsVisibleChanged += delegate
             {
-                if (IsVisible) HookHoverSync();
+                if (IsVisible && IsMouseOver) TouchHover();
                 else { UnhookHoverSync(); SetHover(-1); }
             };
             Unloaded += delegate { UnhookHoverSync(); };
@@ -127,6 +128,15 @@ namespace SysWidget
             CompositionTarget.Rendering += OnHoverRendering;
         }
 
+        // Синхронизация нужна только пока мышь движется: через 250 мс без движения цикл кадров отключаем,
+        // иначе обычный курсор, лежащий над таблицей, держит непрерывную отрисовку (≈0,5–0,7 % всех ядер).
+        void TouchHover()
+        {
+            if (!IsMouseOver) return;
+            _hoverLastMs = Utils.MonoMs;
+            HookHoverSync();
+        }
+
         void UnhookHoverSync()
         {
             if (!_hoverSync) return;
@@ -137,7 +147,7 @@ namespace SysWidget
         void OnHoverRendering(object sender, EventArgs e)
         {
             if (_resizeCol >= 0) return;
-            if (!IsMouseOver) { SetHover(-1); return; }
+            if (!IsMouseOver) { UnhookHoverSync(); SetHover(-1); return; }
             // Живая позиция курсора из Windows, а не из последнего обработанного MouseMove:
             // при быстром движении событие мыши может прийти уже после начала кадра.
             Point p;
@@ -149,6 +159,7 @@ namespace SysWidget
             catch { SetHover(-1); return; }
             if (p.X < 0 || p.Y < 0 || p.X >= ActualWidth || p.Y >= ActualHeight) { SetHover(-1); return; }
             SetHover(RowAt(p.Y));
+            if (Utils.MonoMs - _hoverLastMs > 250) UnhookHoverSync();
         }
 
         void DrawHover()
@@ -293,7 +304,7 @@ namespace SysWidget
         public double VOffset
         {
             get { return _vOff; }
-            set { double v = Math.Max(0, Math.Min(Math.Max(0, VExtent - VViewport), value)); if (v == _vOff) return; _vOff = v; InvalidateVisual(); }
+            set { double v = Math.Max(0, Math.Min(Math.Max(0, VExtent - VViewport), value)); if (v == _vOff) return; _vOff = v; InvalidateVisual(); TouchHover(); }
         }
         public double HExtent { get { double s = 0; foreach (GridColumn c in _cols) s += c.Width; return s; } }
         public double HViewport { get { return ActualWidth; } }
@@ -551,7 +562,7 @@ namespace SysWidget
                 : checkCol >= 0 && _cols[checkCol].Check != null ? Cursors.Hand : Cursors.Arrow;
             int row = RowAt(p.Y);
             SetHover(row);
-            HookHoverSync();
+            TouchHover();
         }
 
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)

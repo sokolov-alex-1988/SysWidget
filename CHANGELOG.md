@@ -1,5 +1,25 @@
 # Changelog / История изменений
 
+## Не выпущено
+
+Хвосты после 1.1.0 и проверки.
+
+**RU**
+- «Освободить память процесса» больше не трогает антивирусы и защищённые системные процессы (самозащита KES считала это атакой).
+- Веб-панель при смене адреса сети (DHCP, переключение Wi-Fi/кабель) сама перепривязывается к новым приватным адресам LAN.
+- Подсветка строк: синхронизация с кадром работает только пока мышь движется (отключается через 250 мс без движения) — курсор, лежащий над таблицей, больше не держит непрерывную отрисовку (замер: +0,69 % → +0,09 % всех ядер).
+- Сериализация истории ускорена примерно вдвое (полное кольцо 2880 минут: 25,6 → 13,1 мс), формат файла не изменился.
+- Самотесты: `--update-test` (последний релиз с GitHub, проверка `.sha256`, запуск установки), `--uninstall-test` (скрипт удаления на dummy-папках с junction), `--perf-test` научился замерять чтение и сериализацию истории.
+- Документы: README/руководство — веб-панель только на приватных адресах LAN, режим администратора только для установленной в Program Files версии, архив Хронографа — двое суток.
+
+**EN**
+- “Free process memory” now skips antivirus and protected system processes (KES self-defense treated it as an attack).
+- The web panel re-binds to the current private LAN addresses when the network address changes (DHCP, Wi-Fi/cable switch).
+- Row highlight: frame sync runs only while the mouse moves (disengages after 250 ms idle), so a resting cursor over a table no longer keeps continuous rendering (+0.69% → +0.09% of all cores).
+- History serialization is about twice as fast (full 2880-minute ring: 25.6 → 13.1 ms); the file format is unchanged.
+- Self-tests: `--update-test` (latest GitHub release, `.sha256` check, install launch), `--uninstall-test` (uninstall script on dummy folders with a junction), `--perf-test` now also measures history load and serialization.
+- Docs: README/user guide — web panel on private LAN addresses only, administrator mode for the Program Files installation only, Timeline archive keeps two days.
+
 ## 1.1.0 — 2026-12-24
 
 Исправления по итогам аудита кода и подсветка строк под курсором.

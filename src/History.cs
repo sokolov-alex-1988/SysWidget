@@ -340,9 +340,18 @@ namespace SysWidget
 
         // ------------------------------------------------------------ файл
 
-        static string Num(float v)
+        static string Num(double v)
         {
-            return float.IsNaN(v) ? "-" : v.ToString("0.##", CultureInfo.InvariantCulture);
+            if (double.IsNaN(v)) return "-";
+            if (v < 0) return "-" + Num(-v);
+            double x = Math.Round(v, 2, MidpointRounding.AwayFromZero);
+            long ip = (long)Math.Floor(x);
+            int frac = (int)Math.Round((x - ip) * 100.0);
+            if (frac >= 100) { ip++; frac = 0; }
+            string head = ip.ToString(CultureInfo.InvariantCulture);
+            if (frac == 0) return head;
+            if (frac % 10 == 0) return head + "." + (frac / 10).ToString(CultureInfo.InvariantCulture);
+            return head + "." + (frac < 10 ? "0" : "") + frac.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <summary>Собрать текст истории; вызывать на UI-потоке — читает рабочие массивы.</summary>
@@ -350,14 +359,15 @@ namespace SysWidget
         {
             long now = Math.Max(_curMin, NowMinute());
             long first = now - (LongMinutes - 1);
-            var sb = new StringBuilder();
+            var sb = new StringBuilder(600000);
             sb.Append("SWH1\n");
+            string firstName = first.ToString(CultureInfo.InvariantCulture);
             foreach (KeyValuePair<int, float[]> kv in _lAvg)
             {
                 float[] p;
                 _lMax.TryGetValue(kv.Key, out p);
-                var avg = new StringBuilder();
-                var mx = new StringBuilder();
+                var avg = new StringBuilder(LongMinutes * 5);
+                var mx = new StringBuilder(LongMinutes * 4);
                 int have = 0;
                 for (int i = 0; i < LongMinutes; i++)
                 {
@@ -375,7 +385,7 @@ namespace SysWidget
                 }
                 if (have == 0) continue;
                 sb.Append("K|").Append(kv.Key.ToString(CultureInfo.InvariantCulture)).Append('|')
-                  .Append(first.ToString(CultureInfo.InvariantCulture)).Append('|')
+                  .Append(firstName).Append('|')
                   .Append(avg).Append('|').Append(mx).Append('\n');
             }
             // та же история: число замеров и топ-процессы каждой минуты (для «Хронографа»)
@@ -384,16 +394,17 @@ namespace SysWidget
                 long mm = first + i;
                 int idx = (int)(mm % LongMinutes);
                 if (mm <= 0 || _stamp[idx] != mm) continue;
-                sb.Append("T|").Append(mm.ToString(CultureInfo.InvariantCulture)).Append('|').Append(_lN[idx].ToString(CultureInfo.InvariantCulture)).Append('\n');
+                string mms = mm.ToString(CultureInfo.InvariantCulture);
+                sb.Append("T|").Append(mms).Append('|').Append(_lN[idx].ToString(CultureInfo.InvariantCulture)).Append('\n');
                 ChronoProc[] top;
                 lock (Gate) { top = _lTop[idx]; }
                 if (top == null) continue;
                 foreach (ChronoProc p in top)
-                    sb.Append("P|").Append(mm.ToString(CultureInfo.InvariantCulture)).Append('|')
+                    sb.Append("P|").Append(mms).Append('|')
                       .Append((p.Name ?? "").Replace('|', ' ')).Append('|')
-                      .Append(p.Cpu.ToString("0.##", CultureInfo.InvariantCulture)).Append('|')
-                      .Append(p.RamMb.ToString("0.##", CultureInfo.InvariantCulture)).Append('|')
-                      .Append(p.IoMBs.ToString("0.##", CultureInfo.InvariantCulture)).Append('|')
+                      .Append(Num(p.Cpu)).Append('|')
+                      .Append(Num(p.RamMb)).Append('|')
+                      .Append(Num(p.IoMBs)).Append('|')
                       .Append(p.Count.ToString(CultureInfo.InvariantCulture)).Append('\n');
             }
             return sb.ToString();

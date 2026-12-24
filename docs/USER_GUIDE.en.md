@@ -114,11 +114,11 @@ Also in the Diagnostics group: **Drivers** (signature check, view only) and **Po
 
 ### 6. Network
 
-Connections (TCP/UDP with processes; close a connection; resolve host), Log (who, when, where with volumes and server names; administrator mode), DNS (per-process queries), Adapters (speed, IP/MAC, live chart), Devices on the LAN (ARP/IPv6 neighbors, vendor by MAC), Network check (ping with latency/loss chart, traceroute, TCP port, DNS lookup), Wi-Fi (nearby networks, signal, channel, band, security, channel load and advice), Blocked (two Windows Firewall rules per program, administrator mode), and **Web panel** — a local second screen for a phone in the same network, reachable only via a link with a secret token; no cloud, no remote control. Log and DNS data live in memory only (~20,000 connections, ~5,000 queries); packet contents are never read.
+Connections (TCP/UDP with processes; close a connection; resolve host), Log (who, when, where with volumes and server names; administrator mode), DNS (per-process queries), Adapters (speed, IP/MAC, live chart), Devices on the LAN (ARP/IPv6 neighbors, vendor by MAC), Network check (ping with latency/loss chart, traceroute, TCP port, DNS lookup), Wi-Fi (nearby networks, signal, channel, band, security, channel load and advice), Blocked (two Windows Firewall rules per program, administrator mode), and **Web panel** — a local second screen for a phone in the same network, reachable only via a link with a secret token; it listens only on private LAN addresses (10.x, 172.16–31.x, 192.168.x) and re-binds when the network address changes; no cloud, no remote control. Log and DNS data live in memory only (~20,000 connections, ~5,000 queries); packet contents are never read.
 
 ### 7. History
 
-Load by day (30 days) and hour (7 days); **Timeline** from 5 minutes to 24 hours: chart of a selected metric or all lines, anomaly marks, alert/event/update markers, mouse-wheel zoom, per-minute breakdown with top processes, today-vs-yesterday comparison, live incident verdict and incident list; Alerts and actions log.
+Load by day (30 days) and hour (7 days); **Timeline** from 5 minutes to 24 hours (the per-minute archive keeps two days): chart of a selected metric or all lines, anomaly marks, alert/event/update markers, mouse-wheel zoom, per-minute breakdown with top processes, today-vs-yesterday comparison, live incident verdict and incident list; Alerts and actions log.
 
 ### 8. Android
 
@@ -128,7 +128,7 @@ Connect to an Android phone, TV or TV box over Wi-Fi through network debugging (
 
 - **Look** — theme (Terminal green/amber/white, Console, Console light), effects, card rows visibility and order, quiet in fullscreen.
 - **Data** — history, alerts, thresholds, import/export of settings and rules to a single `*.swpack` file.
-- **System** — administrator mode, run at sign-in, check for updates, driver/system options.
+- **System** — administrator mode (available only for the copy installed in `Program Files`), run at sign-in, check for updates, driver/system options.
 
 ## Privacy and network use
 

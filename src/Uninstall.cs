@@ -85,11 +85,9 @@ namespace SysWidget
             return "'" + (s ?? "").Replace("'", "''") + "'";
         }
 
-        static string Script(bool wipeData)
+        /// <summary>Функция безопасного рекурсивного удаления без перехода по junction/symlink.</summary>
+        static void RemoveSafeDef(StringBuilder sb)
         {
-            var sb = new StringBuilder();
-            sb.Append("$ErrorActionPreference='SilentlyContinue'\r\n");
-            sb.Append("Start-Sleep -Seconds 2\r\n");       // виджет должен успеть закрыться и сохранить состояние
             // удаление без перехода по junction/symlink: сам ярлык-папка удаляется, а то, на что он указывает, остаётся
             sb.Append("function Remove-Safe([string]$p){\r\n");
             sb.Append("  try {\r\n");
@@ -104,6 +102,24 @@ namespace SysWidget
             sb.Append("    } else { [IO.File]::Delete($p) }\r\n");
             sb.Append("  } catch { }\r\n");
             sb.Append("}\r\n");
+        }
+
+        /// <summary>Скрипт для самотеста: только безопасное удаление перечисленных папок, без задач/правил/ярлыков.</summary>
+        internal static string TestScript(string[] dirs)
+        {
+            var sb = new StringBuilder();
+            sb.Append("$ErrorActionPreference='SilentlyContinue'\r\n");
+            RemoveSafeDef(sb);
+            if (dirs != null) foreach (string d in dirs) sb.Append(RetryRemove(d, true));
+            return sb.ToString();
+        }
+
+        static string Script(bool wipeData)
+        {
+            var sb = new StringBuilder();
+            sb.Append("$ErrorActionPreference='SilentlyContinue'\r\n");
+            sb.Append("Start-Sleep -Seconds 2\r\n");       // виджет должен успеть закрыться и сохранить состояние
+            RemoveSafeDef(sb);
             sb.Append("foreach($n in @(");
             for (int i = 0; i < Tasks.Length; i++)
             {

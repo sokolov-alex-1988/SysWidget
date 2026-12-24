@@ -28,6 +28,7 @@ namespace SysWidget
         public static volatile SysStats Stats;
         static readonly List<TcpListener> _srvs = new List<TcpListener>();
         static readonly List<Thread> _ths = new List<Thread>();
+        static bool _netHooked;
         static int _port = 8765;
         static string _token = "";
         static bool _auto;
@@ -156,6 +157,99 @@ namespace SysWidget
             return "http://" + LocalIp() + ":" + Port.ToString(Inv) + "/?t=" + Token;
         }
 
+        static bool TryListen(List<IPAddress> addrs, int port, out List<TcpListener> started)
+        {
+            started = new List<TcpListener>();
+            foreach (IPAddress a in addrs)
+            {
+                try
+                {
+                    var l = new TcpListener(a, port);
+                    l.Start();
+                    started.Add(l);
+                }
+                catch
+                {
+                    foreach (TcpListener l in started) { try { l.Stop(); } catch { } }
+                    started.Clear();
+                    return false;
+                }
+            }
+            return started.Count > 0;
+        }
+
+        static void LaunchThreads(List<TcpListener> list)
+        {
+            _srvs.Clear();
+            _ths.Clear();
+            foreach (TcpListener l in list)
+            {
+                TcpListener srv = l;
+                _srvs.Add(srv);
+                var th = new Thread(delegate() { ListenLoop(srv); });
+                th.IsBackground = true;
+                th.Name = "SysWidgetWebPanel";
+                th.Start();
+                _ths.Add(th);
+            }
+        }
+
+        static void StopListeners()
+        {
+            foreach (TcpListener l in _srvs) { try { l.Stop(); } catch { } }
+            _srvs.Clear();
+            _ths.Clear();
+        }
+
+        static void HookNetwork()
+        {
+            if (_netHooked) return;
+            _netHooked = true;
+            try { NetworkChange.NetworkAddressChanged += OnNetworkChanged; } catch { }
+        }
+
+        static void UnhookNetwork()
+        {
+            if (!_netHooked) return;
+            _netHooked = false;
+            try { NetworkChange.NetworkAddressChanged -= OnNetworkChanged; } catch { }
+        }
+
+        /// <summary>Сменился адрес сети (DHCP, переключение Wi-Fi/кабель): перепривязать панель к актуальным адресам LAN.</summary>
+        static void OnNetworkChanged(object sender, EventArgs e)
+        {
+            try
+            {
+                if (!Running) return;
+                ThreadPool.QueueUserWorkItem(delegate
+                {
+                    Thread.Sleep(1500);      // дать Windows применить новые адреса
+                    lock (Gate) { RebindLocked(); }
+                });
+            }
+            catch { }
+        }
+
+        static void RebindLocked()
+        {
+            if (!Running) return;
+            StopListeners();
+            List<IPAddress> addrs = LocalAddresses();
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                int p = _port + attempt;
+                List<TcpListener> started;
+                if (!TryListen(addrs, p, out started)) continue;
+                _port = p;
+                LaunchThreads(started);
+                Save();
+                ActionLog.Add(0, Lang.S("Веб-панель: адрес сети изменился, теперь ", "Web panel: network address changed, now ") + Url());
+                return;
+            }
+            Running = false;
+            ActionLog.Add(0, Lang.S("Веб-панель остановлена: не удалось занять порт после смены сети", "Web panel stopped: could not bind a port after the network change"));
+        }
+
         /// <summary>Запустить сервер. Пустая строка — успех, иначе причина.</summary>
         public static string Start()
         {
@@ -168,41 +262,12 @@ namespace SysWidget
                 for (int attempt = 0; attempt < 6; attempt++)
                 {
                     int p = startPort + attempt;
-                    var started = new List<TcpListener>();
-                    try
-                    {
-                        foreach (IPAddress a in addrs)
-                        {
-                            var l = new TcpListener(a, p);
-                            l.Start();
-                            started.Add(l);
-                        }
-                    }
-                    catch (SocketException)
-                    {
-                        foreach (TcpListener l in started) { try { l.Stop(); } catch { } }
-                        continue;
-                    }
-                    catch (Exception ex)
-                    {
-                        foreach (TcpListener l in started) { try { l.Stop(); } catch { } }
-                        ErrorLog.Write("webpanel start", ex);
-                        return ex.Message;
-                    }
-                    _srvs.Clear();
-                    _ths.Clear();
+                    List<TcpListener> started;
+                    if (!TryListen(addrs, p, out started)) continue;
                     _port = p;
                     Running = true;
-                    foreach (TcpListener l in started)
-                    {
-                        TcpListener srv = l;
-                        _srvs.Add(srv);
-                        var th = new Thread(delegate() { ListenLoop(srv); });
-                        th.IsBackground = true;
-                        th.Name = "SysWidgetWebPanel";
-                        th.Start();
-                        _ths.Add(th);
-                    }
+                    LaunchThreads(started);
+                    HookNetwork();
                     Save();
                     ActionLog.Add(0, Lang.S("Веб-панель запущена: ", "Web panel started: ") + Url());
                     return "";
@@ -217,9 +282,8 @@ namespace SysWidget
             {
                 if (!Running && _srvs.Count == 0) return;
                 Running = false;
-                foreach (TcpListener l in _srvs) { try { l.Stop(); } catch { } }
-                _srvs.Clear();
-                _ths.Clear();
+                UnhookNetwork();
+                StopListeners();
                 ActionLog.Add(0, Lang.S("Веб-панель остановлена", "Web panel stopped"));
             }
         }
@@ -232,14 +296,19 @@ namespace SysWidget
             if (auto) { try { Start(); } catch (Exception ex) { ErrorLog.Write("webpanel auto", ex); } }
         }
 
+        static bool Alive(TcpListener srv)
+        {
+            lock (Gate) return Running && _srvs.Contains(srv);
+        }
+
         static void ListenLoop(TcpListener srv)
         {
-            while (Running)
+            while (Alive(srv))
             {
                 if (srv == null) break;
                 TcpClient cl = null;
                 try { cl = srv.AcceptTcpClient(); }
-                catch { if (!Running) break; Thread.Sleep(50); continue; }
+                catch { if (!Alive(srv)) break; Thread.Sleep(50); continue; }
                 ThreadPool.QueueUserWorkItem(delegate { Handle(cl); });
             }
         }
