@@ -22,17 +22,39 @@ namespace SysWidget
         public static void WriteAllText(string path, string text)
         {
             string tmp = path + ".tmp";
-            File.WriteAllText(tmp, text, Utf8);
+            try
+            {
+                // WriteThrough + Flush(true): данные должны оказаться на диске до подмены файла,
+                // иначе после обрыва питания на месте старого может оказаться пустой новый
+                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 65536, FileOptions.WriteThrough))
+                using (var sw = new StreamWriter(fs, Utf8))
+                {
+                    sw.Write(text);
+                    sw.Flush();
+                    fs.Flush(true);
+                }
+            }
+            catch
+            {
+                try { File.Delete(tmp); } catch { }
+                throw;
+            }
 
             // File.Replace атомарен и сохраняет атрибуты старого файла, но
             // требует, чтобы тот существовал и лежал на том же томе.
             try { File.Replace(tmp, path, null); return; }
             catch { }
 
+            // Запасной путь: оригинал не удаляем — если файла ещё нет, переносим;
+            // если есть — копируем поверх, чтобы при сбое старый файл не пропал.
             try
             {
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(tmp, path);
+                if (!File.Exists(path)) File.Move(tmp, path);
+                else
+                {
+                    File.Copy(tmp, path, true);
+                    try { File.Delete(tmp); } catch { }
+                }
             }
             catch
             {

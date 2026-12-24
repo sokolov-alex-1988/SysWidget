@@ -10,11 +10,13 @@ using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
 using System.Management;
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 namespace SysWidget
 {
@@ -32,11 +34,19 @@ namespace SysWidget
     /// <summary>
     /// Необязательный режим «расширенные данные». Основной виджет работает без прав администратора
     /// и не требует их. Для данных, которые Windows отдаёт только администратору (температура и
-    /// износ накопителя), пользователь по кнопке в настройках запускает ЭТОТ ЖЕ exe ещё раз с
-    /// правами администратора (запрос UAC) в режиме «--helper». Помощник невидим, ничего не пишет
-    /// на диск и не выполняет чужих команд: он только отвечает на три запроса по именованному
-    /// каналу — PING, DISKS и QUIT. Канал доступен только вашей учётной записи (ACL по SID) и
-    /// не принимает ничего, кроме этих слов. Помощник закрывается вместе с виджетом.
+    /// износ накопителя, журнал загрузок и т.п.), пользователь по кнопке в настройках запускает
+    /// ЭТОТ ЖЕ exe ещё раз с правами администратора (запрос UAC) в режиме «--helper». Помощник
+    /// невидим и закрывается вместе с виджетом.
+    ///
+    /// Канал доступен только вашей учётной записи (ACL по SID), а каждое подключение дополнительно
+    /// проверяется: клиентом должен быть именно процесс виджета, запустивший помощника (тот же PID
+    /// родителя и тот же путь к exe). Чужие процессы вашей учётной записи получить права через
+    /// помощника не могут.
+    ///
+    /// Запросы по каналу: PING, DISKS, QUIT, BOOTS (список последних загрузок) и CLEAN — выполнить
+    /// задание из файла в папке данных виджета (удаление остатков, правка автозагрузки, режима
+    /// служб и т.п.). Для изменения реестра с правами (REGWRITE/REGDEL) действует белый список
+    /// известных параметров виджета; имена служб и задач дополнительно проверяются по формату.
     ///
     /// ВАЖНО: раз повышенный процесс запускается из exe-файла, папка с программой должна быть
     /// недоступна для записи чужим программам (иначе вредоносная подмена файла получила бы
@@ -77,6 +87,12 @@ namespace SysWidget
                         PipeTransmissionMode.Byte, PipeOptions.None, 8192, 8192, ps))
                     {
                         server.WaitForConnection();
+                        if (!IsExpectedClient(server, parent))
+                        {
+                            ErrorLog.Write("helper client", "подключение не от процесса виджета отклонено");
+                            try { server.Disconnect(); } catch { }
+                            continue;
+                        }
                         string cmd = ReadLine(server, 1024);
                         string reply;
                         bool quit = false;
@@ -106,6 +122,31 @@ namespace SysWidget
                     Thread.Sleep(500);
                 }
             }
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint pid);
+
+        /// <summary>
+        /// Клиент канала — тот же процесс виджета, который запустил помощника (PID родителя), и путь
+        /// к его exe совпадает с нашим. Закрывает доступ чужим процессам вашей учётной записи.
+        /// </summary>
+        static bool IsExpectedClient(NamedPipeServerStream server, int parentPid)
+        {
+            try
+            {
+                uint pid;
+                if (!GetNamedPipeClientProcessId(server.SafePipeHandle, out pid)) return false;
+                if ((int)pid != parentPid || pid == 0) return false;
+                using (Process client = Process.GetProcessById((int)pid))
+                using (Process self = Process.GetCurrentProcess())
+                {
+                    string a = client.MainModule.FileName;
+                    string b = self.MainModule.FileName;
+                    return !string.IsNullOrEmpty(a) && string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+                }
+            }
+            catch { return false; }
         }
 
         static string Arg(string[] a, string key)
@@ -435,7 +476,7 @@ namespace SysWidget
             ops.Add("REGWRITE\t" + hive + "\t" + path + "\t" + name + "\t" + value.ToString(CultureInfo.InvariantCulture));
             List<string> res;
             string err = RunCleanOps(ops, out res);
-            if (err.Length > 0) return err;
+            if (!string.IsNullOrEmpty(err)) return err;
             if (res == null || res.Count == 0) return Lang.S("помощник не ответил", "helper did not answer");
             if (res[0] == "OK") return "";
             return res[0].StartsWith("ERR\t", StringComparison.Ordinal) ? res[0].Substring(4) : res[0];
@@ -448,7 +489,7 @@ namespace SysWidget
             ops.Add("REGDEL\t" + hive + "\t" + path + "\t" + name);
             List<string> res;
             string err = RunCleanOps(ops, out res);
-            if (err.Length > 0) return err;
+            if (!string.IsNullOrEmpty(err)) return err;
             if (res == null || res.Count == 0) return Lang.S("помощник не ответил", "helper did not answer");
             if (res[0] == "OK") return "";
             return res[0].StartsWith("ERR\t", StringComparison.Ordinal) ? res[0].Substring(4) : res[0];
@@ -472,7 +513,7 @@ namespace SysWidget
             ops.Add(op);
             List<string> res;
             string err = RunCleanOps(ops, out res);
-            if (err.Length > 0) return err;
+            if (!string.IsNullOrEmpty(err)) return err;
             if (res == null || res.Count == 0) return Lang.S("помощник не ответил", "helper did not answer");
             if (res[0] == "OK") return "";
             return res[0].StartsWith("ERR\t", StringComparison.Ordinal) ? res[0].Substring(4) : res[0];
@@ -525,6 +566,7 @@ namespace SysWidget
                         if (f.Length < 5) return "ERR\t" + Lang.S("неверная операция", "bad operation");
                         string hive = f[1];
                         if (hive != "HKLM" && hive != "HKCU") return "ERR\t" + Lang.S("неверный раздел реестра", "bad registry hive");
+                        if (!IsAllowedRegSpec(hive, f[2], f[3])) return "ERR\t" + Lang.S("запись в этот параметр реестра не разрешена", "writing this registry value is not allowed");
                         int val;
                         if (!int.TryParse(f[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out val)) return "ERR\t" + Lang.S("неверное значение", "bad value");
                         try
@@ -544,6 +586,7 @@ namespace SysWidget
                         if (f.Length < 4) return "ERR\t" + Lang.S("неверная операция", "bad operation");
                         string hive = f[1];
                         if (hive != "HKLM" && hive != "HKCU") return "ERR\t" + Lang.S("неверный раздел реестра", "bad registry hive");
+                        if (!IsAllowedRegSpec(hive, f[2], f[3])) return "ERR\t" + Lang.S("удаление этого параметра реестра не разрешено", "deleting this registry value is not allowed");
                         try
                         {
                             using (RegistryKey b = RegistryKey.OpenBaseKey(hive == "HKLM" ? RegistryHive.LocalMachine : RegistryHive.CurrentUser, RegistryView.Registry64))
@@ -558,12 +601,15 @@ namespace SysWidget
                 case "SCMODE":
                     {
                         if (f.Length < 3) return "ERR\t" + Lang.S("неверная операция", "bad operation");
+                        if (!IsSafeServiceName(f[1])) return "ERR\t" + Lang.S("неверное имя службы", "bad service name");
                         string err = Autostart.ServiceModeOp(f[1], f[2]);
                         return err.Length == 0 ? "OK" : "ERR\t" + CleanErr(err);
                     }
                 case "TASKDELAY":
                     {
                         if (f.Length < 3) return "ERR\t" + Lang.S("неверная операция", "bad operation");
+                        if (!f[1].StartsWith("\\", StringComparison.Ordinal) || f[1].Length < 2 || f[1].IndexOf('"') >= 0 || f[1].IndexOf('\t') >= 0)
+                            return "ERR\t" + Lang.S("неверный путь задачи", "bad task path");
                         int sec;
                         if (!int.TryParse(f[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out sec)) return "ERR\t" + Lang.S("неверная операция", "bad operation");
                         string err = Autostart.TaskDelayOp(f[1], sec);
@@ -581,6 +627,32 @@ namespace SysWidget
                 default:
                     return "ERR\t" + Lang.S("неизвестная операция", "unknown operation");
             }
+        }
+
+        /// <summary>Имена служб: буквы, цифры, точка, дефис, подчёркивание (как у sc.exe).</summary>
+        static bool IsSafeServiceName(string name)
+        {
+            if (string.IsNullOrEmpty(name) || name.Length > 256) return false;
+            for (int i = 0; i < name.Length; i++)
+            {
+                char c = name[i];
+                bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == '_';
+                if (!ok) return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Белый список параметров реестра, которые виджет меняет с правами администратора (настройки
+        /// «Игр» и «Ускорения загрузки»). Всё остальное через канал помощника не записывается.
+        /// </summary>
+        static bool IsAllowedRegSpec(string hive, string path, string name)
+        {
+            string spec = hive + "|" + path + "|" + name;
+            string[] allowed = { BootSpeed.FastSpec, BootSpeed.HibernateSpec, GameTweaks.HagsSpec, GameTweaks.DvrPolicySpec };
+            for (int i = 0; i < allowed.Length; i++)
+                if (string.Equals(allowed[i], spec, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
         }
 
         static string StopDeleteService(string name)

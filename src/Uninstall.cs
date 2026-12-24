@@ -90,6 +90,20 @@ namespace SysWidget
             var sb = new StringBuilder();
             sb.Append("$ErrorActionPreference='SilentlyContinue'\r\n");
             sb.Append("Start-Sleep -Seconds 2\r\n");       // виджет должен успеть закрыться и сохранить состояние
+            // удаление без перехода по junction/symlink: сам ярлык-папка удаляется, а то, на что он указывает, остаётся
+            sb.Append("function Remove-Safe([string]$p){\r\n");
+            sb.Append("  try {\r\n");
+            sb.Append("    $attr = [IO.File]::GetAttributes($p)\r\n");
+            sb.Append("    if(($attr -band [IO.FileAttributes]::ReparsePoint) -ne 0){\r\n");
+            sb.Append("      if(($attr -band [IO.FileAttributes]::Directory) -ne 0){ [IO.Directory]::Delete($p,$false) } else { [IO.File]::Delete($p) }\r\n");
+            sb.Append("      return\r\n");
+            sb.Append("    }\r\n");
+            sb.Append("    if(($attr -band [IO.FileAttributes]::Directory) -ne 0){\r\n");
+            sb.Append("      foreach($c in [IO.Directory]::GetFileSystemEntries($p)){ Remove-Safe $c }\r\n");
+            sb.Append("      [IO.Directory]::Delete($p,$false)\r\n");
+            sb.Append("    } else { [IO.File]::Delete($p) }\r\n");
+            sb.Append("  } catch { }\r\n");
+            sb.Append("}\r\n");
             sb.Append("foreach($n in @(");
             for (int i = 0; i < Tasks.Length; i++)
             {
@@ -116,8 +130,8 @@ namespace SysWidget
         static string RetryRemove(string path, bool recurse)
         {
             string p = Q(path);
-            return "for($i=0;$i -lt 10;$i++){ Remove-Item -LiteralPath " + p + (recurse ? " -Recurse" : "") +
-                   " -Force; if(-not (Test-Path -LiteralPath " + p + ")){break}; Start-Sleep -Milliseconds 500 }\r\n";
+            return "for($i=0;$i -lt 10;$i++){ Remove-Safe " + p +
+                   "; if(-not (Test-Path -LiteralPath " + p + ")){break}; Start-Sleep -Milliseconds 500 }\r\n";
         }
     }
 }

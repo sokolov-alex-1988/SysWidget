@@ -29,6 +29,7 @@ namespace SysWidget
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
         static List<MaintTask> _items;
         static DateTime _lastNotify = DateTime.MinValue;
+        static bool _loadFailed;                     // файл не прочитался — не перезаписываем его пустым
 
         public static readonly string[] Ids = { "cleanup", "smart", "checkpoint", "updates", "backup", "reboot" };
         public static readonly int[] EveryDays = { 14, 7, 7, 7, 30, 7 };
@@ -95,7 +96,7 @@ namespace SysWidget
                     }
                 }
             }
-            catch (Exception ex) { ErrorLog.Write("maintenance load", ex); }
+            catch (Exception ex) { _loadFailed = true; ErrorLog.Write("maintenance load", ex); }
         }
 
         static MaintTask FindRaw(string id)
@@ -107,6 +108,7 @@ namespace SysWidget
 
         static void Save()
         {
+            if (_loadFailed) { ErrorLog.Write("maintenance save", "пропущено: прежний файл не прочитался, перезапись затёрла бы регламент"); return; }
             var sb = new StringBuilder();
             sb.Append("NOTIFY\t").Append(_lastNotify > DateTime.MinValue ? _lastNotify.Ticks.ToString(Inv) : "0").Append('\n');
             if (_items != null)

@@ -624,7 +624,7 @@ namespace SysWidget
             }
             if (nY == 0)
             {
-                SetText(_chCmpText, Lang.S("Вчера в этот же период данных нет: архив хранит последние 24 часа, пока виджет работал.", "No data for yesterday at the same time: the archive keeps the last 24 hours while the widget was running."));
+                SetText(_chCmpText, Lang.S("Вчера в этот же период данных нет: архив хранит последние двое суток, пока виджет работал.", "No data for yesterday at the same time: the archive keeps the last two days while the widget was running."));
                 return;
             }
             double cN = cpuN / nNow, cY = cpuY / nY, rN = ramN / nNow, rY = ramY / nY;

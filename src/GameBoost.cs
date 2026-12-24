@@ -363,12 +363,70 @@ namespace SysWidget
 
         // ------------------------------------------------------------ приоритет фоновых программ в профиле «Игра»
 
-        sealed class BgSaved { public int Pid; public string Name = ""; public ProcessPriorityClass Old; }
+        /// <summary>Процесс, которому профиль «Игра» снизил приоритет: PID, имя и прежний приоритет.</summary>
+        public sealed class BgSaved { public int Pid; public string Name = ""; public ProcessPriorityClass Old; }
         static readonly object BgGate = new object();
         static readonly List<BgSaved> _bgSaved = new List<BgSaved>();
         static int _bgBusy;
+        static int _bgEpoch;     // растёт при каждом восстановлении: фоновый поток не понизит приоритет «после выхода»
 
         public static bool BackgroundLowered { get { lock (BgGate) return _bgSaved.Count > 0; } }
+
+        /// <summary>Копия списка пониженных приоритетов (для сохранения на диск).</summary>
+        public static List<BgSaved> SnapshotSaved()
+        {
+            lock (BgGate)
+            {
+                var res = new List<BgSaved>();
+                foreach (BgSaved b in _bgSaved) res.Add(new BgSaved { Pid = b.Pid, Name = b.Name, Old = b.Old });
+                return res;
+            }
+        }
+
+        /// <summary>Подхватить список из прошлого запуска (после перезапуска виджета во время игры).</summary>
+        public static void LoadSaved(List<BgSaved> list)
+        {
+            if (list == null) return;
+            lock (BgGate)
+            {
+                foreach (BgSaved b in list)
+                    if (!_bgSaved.Exists(delegate(BgSaved x) { return x.Pid == b.Pid; })) _bgSaved.Add(b);
+            }
+        }
+
+        /// <summary>PID процессов, чьё видимое окно занимает весь монитор: игру понижать нельзя, даже если она не на переднем плане.</summary>
+        static HashSet<int> FullscreenPids()
+        {
+            var res = new HashSet<int>();
+            try
+            {
+                Native.EnumWindows(delegate(IntPtr h, IntPtr l)
+                {
+                    try
+                    {
+                        if (!Native.IsWindowVisible(h)) return true;
+                        Native.RECT r;
+                        if (!Native.GetWindowRect(h, out r)) return true;
+                        IntPtr mon = Native.MonitorFromWindow(h, Native.MONITOR_DEFAULTTONEAREST);
+                        if (mon == IntPtr.Zero) return true;
+                        var mi = new Native.MONITORINFO();
+                        mi.cbSize = Marshal.SizeOf(typeof(Native.MONITORINFO));
+                        if (!Native.GetMonitorInfo(mon, ref mi)) return true;
+                        Native.RECT m = mi.rcMonitor;
+                        if (r.Left <= m.Left && r.Top <= m.Top && r.Right >= m.Right && r.Bottom >= m.Bottom)
+                        {
+                            uint pid;
+                            GameBoost.GetWindowThreadProcessId(h, out pid);
+                            if (pid > 0) res.Add((int)pid);
+                        }
+                    }
+                    catch { }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch { }
+            return res;
+        }
 
         /// <summary>Фоновый поток: найти заметные фоновые программы и снизить им приоритет до «ниже обычного».</summary>
         public static void LowerBackgroundAsync()
@@ -379,6 +437,8 @@ namespace SysWidget
             {
                 try
                 {
+                    int epoch;
+                    lock (BgGate) { epoch = _bgEpoch; }
                     ProcessInfo[] procs = null;
                     if (FastProcSampler.Supported)
                     {
@@ -399,6 +459,8 @@ namespace SysWidget
                     AutoProfileState st = AutoPilotStore.Profile;
                     if (!string.Equals(st.Active, "game", StringComparison.OrdinalIgnoreCase)) return;
                     string fg = NormName(ForegroundProcessName());
+                    string gcur = NormName(GameSessionTracker.CurrentGame);
+                    HashSet<int> full = FullscreenPids();
                     Process self = Process.GetCurrentProcess();
                     string selfName = NormName(self.ProcessName);
                     int selfId = self.Id;
@@ -408,12 +470,13 @@ namespace SysWidget
                     {
                         if (p == null || string.IsNullOrEmpty(p.Name) || p.Pids == null) continue;
                         string nm = NormName(p.Name);
-                        if (nm == selfName || nm == fg) continue;
+                        if (nm == selfName || nm == fg || (gcur.Length > 0 && nm == gcur)) continue;
                         if (!ProcessPanel.CanClose(p.Name) || SecurityProcs.IsProtected(p.Name)) continue;
                         if (p.Cpu < 5.0 && p.RamMb < 400) continue;
                         foreach (int pid in p.Pids)
                         {
                             if (pid <= 4 || pid == selfId || lowered >= 4) continue;
+                            if (full.Contains(pid)) continue;      // окно во весь экран (игра) — не трогаем
                             try
                             {
                                 using (Process pr = Process.GetProcessById(pid))
@@ -423,11 +486,20 @@ namespace SysWidget
                                     if (!string.Equals(nowSt.Active, "game", StringComparison.OrdinalIgnoreCase)) return;
                                     ProcessPriorityClass old = pr.PriorityClass;
                                     if (old == ProcessPriorityClass.BelowNormal || old == ProcessPriorityClass.Idle) continue;
+                                    lock (BgGate) { if (_bgEpoch != epoch) return; }
                                     pr.PriorityClass = ProcessPriorityClass.BelowNormal;
+                                    bool keep = false;
                                     lock (BgGate)
                                     {
-                                        if (!_bgSaved.Exists(delegate(BgSaved x) { return x.Pid == pid; }))
+                                        keep = _bgEpoch == epoch;
+                                        if (keep && !_bgSaved.Exists(delegate(BgSaved x) { return x.Pid == pid; }))
                                             _bgSaved.Add(new BgSaved { Pid = pid, Name = pr.ProcessName, Old = old });
+                                    }
+                                    if (!keep)
+                                    {
+                                        // профиль уже выключили, пока мы ставили приоритет — сразу возвращаем как было
+                                        try { pr.PriorityClass = old; } catch { }
+                                        continue;
                                     }
                                     lowered++;
                                     if (!names.Contains(p.Name)) names.Add(p.Name);
@@ -438,7 +510,10 @@ namespace SysWidget
                         if (lowered >= 4) break;
                     }
                     if (lowered > 0)
+                    {
+                        try { GameProfileState.Save(); } catch { }
                         ActionLog.Add(0, Lang.S("Профиль «Игра»: снижен приоритет фоновым процессам (", "Game profile: background priority lowered (") + lowered + "): " + string.Join(", ", names.ToArray()));
+                    }
                 }
                 catch (Exception ex) { ErrorLog.Write("game lower background", ex); }
                 finally { Interlocked.Exchange(ref _bgBusy, 0); }
@@ -449,7 +524,7 @@ namespace SysWidget
         public static int RestoreBackground()
         {
             var list = new List<BgSaved>();
-            lock (BgGate) { list.AddRange(_bgSaved); _bgSaved.Clear(); }
+            lock (BgGate) { _bgEpoch++; list.AddRange(_bgSaved); _bgSaved.Clear(); }
             int ok = 0;
             foreach (BgSaved s in list)
             {
@@ -465,6 +540,103 @@ namespace SysWidget
                 catch { }
             }
             return ok;
+        }
+    }
+
+    /// <summary>
+    /// Что изменил профиль «Игра» (значения реестра до изменения и пониженные приоритеты): хранится в
+    /// gameprofile.txt, чтобы откатить изменения даже после сбоя или перезапуска виджета.
+    /// </summary>
+    public static class GameProfileState
+    {
+        static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+        // null — это значение профиль не менял
+        public static string ModePrev, Dvr1Prev, Dvr2Prev;
+
+        static string FilePath { get { return AppPaths.File_("gameprofile.txt"); } }
+
+        static string Enc(string s) { return s == null ? "-" : s; }
+        static string Dec(string s) { return s == "-" ? null : s; }
+
+        public static bool IsEmpty { get { return ModePrev == null && Dvr1Prev == null && Dvr2Prev == null && GameBoost.SnapshotSaved().Count == 0; } }
+
+        public static void Save()
+        {
+            try
+            {
+                if (IsEmpty) { Clear(); return; }
+                var sb = new StringBuilder();
+                sb.Append("GP1\n");
+                sb.Append("MODE\t").Append(Enc(ModePrev)).Append('\n');
+                sb.Append("DVR1\t").Append(Enc(Dvr1Prev)).Append('\n');
+                sb.Append("DVR2\t").Append(Enc(Dvr2Prev)).Append('\n');
+                foreach (GameBoost.BgSaved b in GameBoost.SnapshotSaved())
+                    sb.Append("BG\t").Append(b.Pid.ToString(Inv)).Append('\t').Append((b.Name ?? "").Replace('\t', ' ')).Append('\t').Append(((int)b.Old).ToString(Inv)).Append('\n');
+                AtomicFile.WriteAllText(FilePath, sb.ToString());
+            }
+            catch (Exception ex) { ErrorLog.Write("game profile state save", ex); }
+        }
+
+        public static bool Load()
+        {
+            try
+            {
+                if (!File.Exists(FilePath)) return false;
+                ModePrev = Dvr1Prev = Dvr2Prev = null;
+                var bg = new List<GameBoost.BgSaved>();
+                foreach (string line in File.ReadAllLines(FilePath, Encoding.UTF8))
+                {
+                    string[] f = line.Split('\t');
+                    if (f.Length < 2) continue;
+                    if (f[0] == "MODE") ModePrev = Dec(f[1]);
+                    else if (f[0] == "DVR1") Dvr1Prev = Dec(f[1]);
+                    else if (f[0] == "DVR2") Dvr2Prev = Dec(f[1]);
+                    else if (f[0] == "BG" && f.Length >= 4)
+                    {
+                        int pid, old;
+                        if (int.TryParse(f[1], NumberStyles.Integer, Inv, out pid) && int.TryParse(f[3], NumberStyles.Integer, Inv, out old))
+                            bg.Add(new GameBoost.BgSaved { Pid = pid, Name = f[2], Old = (ProcessPriorityClass)old });
+                    }
+                }
+                GameBoost.LoadSaved(bg);
+                return true;
+            }
+            catch (Exception ex) { ErrorLog.Write("game profile state load", ex); return false; }
+        }
+
+        public static void Clear()
+        {
+            ModePrev = Dvr1Prev = Dvr2Prev = null;
+            try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch { }
+        }
+
+        /// <summary>Вернуть настройки Windows и приоритеты, которые менял профиль «Игра» (каждое значение — к исходному).</summary>
+        public static void RestoreAll()
+        {
+            try
+            {
+                if (ModePrev != null) { GameTweaks.RestoreReg(GameTweaks.ModeSpec, ModePrev); ModePrev = null; }
+                if (Dvr1Prev != null) { GameTweaks.RestoreReg(GameTweaks.DvrSpec1, Dvr1Prev); Dvr1Prev = null; }
+                if (Dvr2Prev != null) { GameTweaks.RestoreReg(GameTweaks.DvrSpec2, Dvr2Prev); Dvr2Prev = null; }
+            }
+            catch (Exception ex) { ErrorLog.Write("game profile state restore", ex); }
+            try { GameBoost.RestoreBackground(); } catch (Exception ex) { ErrorLog.Write("game profile bg restore", ex); }
+            Clear();
+        }
+
+        /// <summary>
+        /// При старте виджета: если в файле остались изменения прошлого запуска, а профиль «Игра» уже не активен —
+        /// вернуть всё как было. Если профиль активен (виджет перезапустили во время игры) — подхватить, чтобы
+        /// откатить при выходе из профиля.
+        /// </summary>
+        public static void Recover()
+        {
+            if (!File.Exists(FilePath)) return;
+            if (!Load()) return;
+            bool game = false;
+            try { game = string.Equals(AutoPilotStore.Profile.Active, "game", StringComparison.OrdinalIgnoreCase); } catch { }
+            if (game) return;
+            RestoreAll();
         }
     }
 }

@@ -72,6 +72,13 @@ namespace SysWidget
                 return;
             }
 
+            // «--admin-task»: повышенный экземпляр создаёт задачу планировщика из XML в памяти (см. AdminMode.Enable)
+            if (args != null && args.Length > 0 && args[0] == AdminMode.TaskCliArg)
+            {
+                Environment.Exit(AdminMode.TaskCli());
+                return;
+            }
+
             // служебные проверки («--autostart-test», «--hist-test», «--etw-test» + файл результата), см. SelfTest
             if (SelfTest.Run(args)) return;
 
@@ -203,6 +210,9 @@ namespace SysWidget
 
             // настройки вида и палитра — до создания окон, меню и значка: они читают Theme.
             Prefs.Load(AppPaths.File_("prefs.json"));
+
+            // если прошлый запуск не успел откатить изменения профиля «Игра» (сбой или перезапуск во время игры) — вернуть их
+            try { GameProfileState.Recover(); } catch (Exception ex) { ErrorLog.Write("game profile recover", ex); }
 
             // Режим администратора включён, а этот экземпляр без прав (ярлык «Пуск», автозапуск): запускаем задачу
             // планировщика (запрос UAC не нужен) и выходим — дальше работает экземпляр с правами. Задачи нет или она не

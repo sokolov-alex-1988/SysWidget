@@ -31,7 +31,7 @@ namespace SysWidget
             _nwWifiBtns.Clear();
             _nwBlkBtns.Clear();
             TextBlock t;
-            Border b = PillBtn(Lang.S("Найти сети заново", "Scan again"), delegate { _nwfManual = true; NetWifiRefresh(); }, out t);
+            Border b = PillBtn(Lang.S("Найти сети заново", "Scan again"), delegate { _nwfManual = true; NetWifiRefresh(true); }, out t);
             bar.Children.Add(b); _nwWifiBtns.Add(b);
             b = PillBtn(Lang.S("Копировать", "Copy"), delegate { NetWifiCopy(); }, out t);
             bar.Children.Add(b); _nwWifiBtns.Add(b);
@@ -112,16 +112,17 @@ namespace SysWidget
                 || r.Channel.ToString(CultureInfo.InvariantCulture) == t;
         }
 
-        void NetWifiRefresh()
+        void NetWifiRefresh(bool activeScan)
         {
             if (_win == null || _nwfBusy) return;
+            if (!activeScan && _nwfManual) activeScan = true;
             _nwfBusy = true;
             NetUpdateStatus();
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
                 List<WifiRow> rows = null;
                 string err = "";
-                try { rows = WifiScan.Scan(true); err = WifiScan.Error; }
+                try { rows = WifiScan.Scan(activeScan); err = WifiScan.Error; }
                 catch (Exception ex) { ErrorLog.Write("wifi scan", ex); err = ex.Message; }
                 Window w = _win;
                 if (w == null) { _nwfBusy = false; return; }
@@ -307,7 +308,7 @@ namespace SysWidget
             }
             string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             string self = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
-            if ((win.Length > 0 && path.StartsWith(win, StringComparison.OrdinalIgnoreCase)) || string.Equals(path, self, StringComparison.OrdinalIgnoreCase))
+            if ((win.Length > 0 && Utils.PathWithin(path, win)) || string.Equals(path, self, StringComparison.OrdinalIgnoreCase))
             {
                 DarkDialog.Show(_win, Lang.S("Системные программы Windows и сам виджет блокировать нельзя: это нарушит работу сети и системы.", "Windows system programs and the widget itself cannot be blocked: it would break the network and the system."), cap, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;

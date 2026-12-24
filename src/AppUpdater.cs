@@ -18,9 +18,11 @@ namespace SysWidget
 {
     /// <summary>
     /// Самообновление виджета из официального GitHub-релиза: проверка последнего релиза
-    /// (api.github.com), скачивание portable-zip, необязательная проверка .sha256, затем
-    /// установка в видимом окне PowerShell (распаковка, замена файлов после выхода виджета,
-    /// запуск новой версии, по желанию — ярлык на рабочем столе).
+    /// (api.github.com), скачивание portable-zip, обязательная проверка SHA-256 (без неё
+    /// обновление не запускается), затем установка в видимом окне PowerShell (распаковка
+    /// после повторной проверки SHA-256, замена файлов после выхода виджета, запуск новой
+    /// версии, по желанию — ярлык на рабочем столе). Скрипт установки передаётся в PowerShell
+    /// в кодированном виде, а не файлом в папке пользователя — подменить его нельзя.
     /// </summary>
     public static class AppUpdater
     {
@@ -33,6 +35,7 @@ namespace SysWidget
             public string Version = "";
             public string ZipUrl = "";
             public string ShaUrl = "";
+            public string Sha256 = "";
             public bool Newer;
         }
 
@@ -182,7 +185,7 @@ namespace SysWidget
             }
         }
 
-        /// <summary>Скачать архив обновления, проверить zip и (если к релизу приложен) SHA-256.</summary>
+        /// <summary>Скачать архив обновления, проверить zip и SHA-256 (обязательно: без контрольной суммы обновление не ставится).</summary>
         public static string DownloadAndVerify(ReleaseInfo rel, string zipPath, Action<long, long> progress)
         {
             try
@@ -211,6 +214,9 @@ namespace SysWidget
                     }
                     catch (Exception ex) { ErrorLog.Write("update sha download", ex); }
                 }
+                rel.Sha256 = shaExpected;
+                if (shaExpected.Length != 64)
+                    return Lang.S("К релизу не приложена контрольная сумма SHA-256 — обновление отменено.", "The release has no SHA-256 checksum attached — update cancelled.");
                 using (var wc = new WebClient())
                 {
                     wc.Headers.Add("User-Agent", "SysWidget/" + BuildInfo.Version);
@@ -224,14 +230,11 @@ namespace SysWidget
                     return Lang.S("Файл обновления не скачался (пустой).", "The update file was not downloaded (empty).");
                 string zerr = VerifyZip(zipPath);
                 if (zerr.Length > 0) { TryDelete(zipPath); return zerr; }
-                if (shaExpected.Length > 0)
+                string got = Sha256Of(zipPath);
+                if (!string.Equals(got, shaExpected, StringComparison.OrdinalIgnoreCase))
                 {
-                    string got = Sha256Of(zipPath);
-                    if (!string.Equals(got, shaExpected, StringComparison.OrdinalIgnoreCase))
-                    {
-                        TryDelete(zipPath);
-                        return Lang.S("Контрольная сумма архива не совпала — файл повреждён или подменён.", "Archive checksum mismatch — the file is damaged or tampered with.");
-                    }
+                    TryDelete(zipPath);
+                    return Lang.S("Контрольная сумма архива не совпала — файл повреждён или подменён.", "Archive checksum mismatch — the file is damaged or tampered with.");
                 }
                 return "";
             }
@@ -249,11 +252,16 @@ namespace SysWidget
 
         static string Q(string s) { return "'" + (s ?? "").Replace("'", "''") + "'"; }
 
-        static string BuildScript()
+        static string BuildScript(int waitPid, string targetDir, string zipPath, bool shortcut, bool portable, string sha)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("param([int]$WaitPid, [string]$Target, [string]$Zip, [int]$Shortcut, [int]$Portable)");
             sb.AppendLine("$ErrorActionPreference = 'Stop'");
+            sb.AppendLine("$WaitPid = " + waitPid);
+            sb.AppendLine("$Target = " + Q(targetDir));
+            sb.AppendLine("$Zip = " + Q(zipPath));
+            sb.AppendLine("$Shortcut = " + (shortcut ? 1 : 0));
+            sb.AppendLine("$Portable = " + (portable ? 1 : 0));
+            sb.AppendLine("$Sha = " + Q(sha));
             sb.AppendLine("try {");
             sb.AppendLine("  Write-Host ''");
             sb.AppendLine("  Write-Host " + Q(Lang.S("SysWidget — установка обновления", "SysWidget — installing update")) + " -ForegroundColor Cyan");
@@ -265,6 +273,9 @@ namespace SysWidget
             sb.AppendLine("    Start-Sleep -Milliseconds 300");
             sb.AppendLine("  }");
             sb.AppendLine("  if (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue) { throw " + Q(Lang.S("SysWidget всё ещё работает — закройте его и повторите.", "SysWidget is still running — close it and try again.")) + " }");
+            sb.AppendLine("  if ($Sha.Length -ne 64) { throw " + Q(Lang.S("Не указана контрольная сумма архива.", "The archive checksum is missing.")) + " }");
+            sb.AppendLine("  $h = (Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash.ToLowerInvariant()");
+            sb.AppendLine("  if ($h -ne $Sha.ToLowerInvariant()) { throw " + Q(Lang.S("Контрольная сумма архива не совпала — файл повреждён или подменён.", "Archive checksum mismatch — the file is damaged or tampered with.")) + " }");
             sb.AppendLine("  Write-Host " + Q(Lang.S("Распаковываю архив…", "Unpacking the archive…")));
             sb.AppendLine("  $tmp = Join-Path ([IO.Path]::GetTempPath()) ('SysWidgetUpdate-' + [Guid]::NewGuid().ToString('N'))");
             sb.AppendLine("  Expand-Archive -LiteralPath $Zip -DestinationPath $tmp -Force");
@@ -319,27 +330,27 @@ namespace SysWidget
         }
 
         /// <summary>
-        /// Запустить видимое окно PowerShell с установкой: ждёт выхода процесса WaitPid, распаковывает zip,
-        /// копирует файлы в targetDir, по желанию создаёт ярлык и запускает новую версию.
+        /// Запустить видимое окно PowerShell с установкой: ждёт выхода процесса WaitPid, проверяет
+        /// SHA-256 архива, распаковывает zip, копирует файлы в targetDir, по желанию создаёт ярлык
+        /// и запускает новую версию. Скрипт передаётся через -EncodedCommand (файла в папке
+        /// пользователя нет, подменить его между запросом UAC и запуском нельзя).
         /// Если папка защищена (Program Files), окно запускается с запросом UAC.
         /// </summary>
-        public static string StartInstall(string zipPath, string targetDir, bool shortcut, int waitPid)
+        public static string StartInstall(string zipPath, string targetDir, bool shortcut, int waitPid, string expectedSha)
         {
             try
             {
                 targetDir = Path.GetFullPath(targetDir).TrimEnd('\\', '/');
                 if (targetDir.Length == 0) return Lang.S("Не выбрана папка установки.", "No install folder selected.");
                 if (!File.Exists(zipPath)) return Lang.S("Архив обновления не найден.", "The update archive was not found.");
-                string scriptDir = Path.GetDirectoryName(zipPath);
-                Directory.CreateDirectory(scriptDir);
-                string script = Path.Combine(scriptDir, "install-update.ps1");
-                File.WriteAllText(script, BuildScript(), new UTF8Encoding(true));
+                expectedSha = (expectedSha ?? "").Trim().ToLowerInvariant();
+                if (expectedSha.Length != 64) return Lang.S("Не указана контрольная сумма SHA-256 — установка отменена.", "The SHA-256 checksum is missing — installation cancelled.");
                 string cur = CurrentExeDir();
                 bool portable = SameDir(targetDir, cur) ? File.Exists(Path.Combine(targetDir, "portable.flag")) : true;
                 bool needAdmin = !CanWriteTarget(targetDir);
-                string args = "-NoProfile -ExecutionPolicy Bypass -File \"" + script + "\" -WaitPid " + waitPid
-                    + " -Target \"" + targetDir + "\" -Zip \"" + Path.GetFullPath(zipPath) + "\" -Shortcut " + (shortcut ? 1 : 0)
-                    + " -Portable " + (portable ? 1 : 0);
+                string script = BuildScript(waitPid, targetDir, Path.GetFullPath(zipPath), shortcut, portable, expectedSha);
+                string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+                string args = "-NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded;
                 var psi = new ProcessStartInfo("powershell.exe", args);
                 psi.UseShellExecute = true;
                 psi.WindowStyle = ProcessWindowStyle.Normal;

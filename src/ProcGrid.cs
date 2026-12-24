@@ -112,6 +112,13 @@ namespace SysWidget
             ClipToBounds = true;
             Cursor = Cursors.Arrow;
             AddVisualChild(_hoverVis);
+            Loaded += delegate { if (IsVisible) HookHoverSync(); };
+            IsVisibleChanged += delegate
+            {
+                if (IsVisible) HookHoverSync();
+                else { UnhookHoverSync(); SetHover(-1); }
+            };
+            Unloaded += delegate { UnhookHoverSync(); };
         }
 
         // Подсветка строки под курсором — отдельный лёгкий слой: при движении мыши перерисовывается только он, а не вся таблица
@@ -131,6 +138,41 @@ namespace SysWidget
             if (row == _hoverRow) return;
             _hoverRow = row;
             DrawHover();
+        }
+
+        // Синхронизация подсветки с кадром: пока курсор над таблицей, перед отрисовкой каждого кадра
+        // берём текущую позицию мыши. Иначе при быстром движении подсветка отставала на кадр от указателя.
+        bool _hoverSync;
+
+        void HookHoverSync()
+        {
+            if (_hoverSync) return;
+            _hoverSync = true;
+            CompositionTarget.Rendering += OnHoverRendering;
+        }
+
+        void UnhookHoverSync()
+        {
+            if (!_hoverSync) return;
+            _hoverSync = false;
+            CompositionTarget.Rendering -= OnHoverRendering;
+        }
+
+        void OnHoverRendering(object sender, EventArgs e)
+        {
+            if (_resizeCol >= 0) return;
+            if (!IsMouseOver) { SetHover(-1); return; }
+            // Живая позиция курсора из Windows, а не из последнего обработанного MouseMove:
+            // при быстром движении событие мыши может прийти уже после начала кадра.
+            Point p;
+            try
+            {
+                System.Drawing.Point sp = System.Windows.Forms.Cursor.Position;
+                p = PointFromScreen(new Point(sp.X, sp.Y));
+            }
+            catch { SetHover(-1); return; }
+            if (p.X < 0 || p.Y < 0 || p.X >= ActualWidth || p.Y >= ActualHeight) { SetHover(-1); return; }
+            SetHover(RowAt(p.Y));
         }
 
         void DrawHover()
@@ -850,6 +892,7 @@ namespace SysWidget
             Cursor = p.Y < HeadH && EdgeAt(p.X) >= 0 ? Cursors.SizeWE : Cursors.Arrow;
             int row = RowAt(p.Y);
             SetHover(row);
+            HookHoverSync();
         }
 
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)

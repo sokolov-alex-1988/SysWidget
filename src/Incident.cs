@@ -38,9 +38,9 @@ namespace SysWidget
         static readonly List<Incident> _recent = new List<Incident>();     // старые первыми
         static readonly Dictionary<string, Incident> _active = new Dictionary<string, Incident>();
         static bool _loaded;
-        static DateTime _lastTick = DateTime.MinValue;
-        static DateTime _lastSave = DateTime.MinValue;
-        static DateTime _lastGrowth = DateTime.MinValue;
+        static long _lastTickMs;
+        static long _lastSaveMs;
+        static long _lastGrowthMs;
         static string _growthCache = "";
         static bool _dirty;
 
@@ -93,8 +93,11 @@ namespace SysWidget
                 try
                 {
                     var sb = new StringBuilder();
+                    // активный сейчас инцидент ещё не закончился: при сохранении/закрытии пишем длительность до сейчас
+                    DateTime nowSave = DateTime.Now;
                     foreach (Incident inc in _recent)
                     {
+                        if (inc.Active && inc.End < nowSave) inc.End = nowSave;
                         sb.Append(inc.Start.Ticks.ToString(Inv)).Append('\t')
                           .Append(inc.End.Ticks.ToString(Inv)).Append('\t')
                           .Append(inc.Active ? "1" : "0").Append('\t')
@@ -106,7 +109,7 @@ namespace SysWidget
                           .Append('\n');
                     }
                     AtomicFile.WriteAllText(FilePath, sb.ToString());
-                    _lastSave = DateTime.Now;
+                    _lastSaveMs = Utils.MonoMs;
                     _dirty = false;
                 }
                 catch (Exception ex) { ErrorLog.Write("incidents save", ex); }
@@ -197,8 +200,10 @@ namespace SysWidget
         {
             if (s == null) return;
             DateTime now = DateTime.Now;
-            if (_lastTick != DateTime.MinValue && (now - _lastTick).TotalMilliseconds < 900) return;
-            _lastTick = now;
+            // интервал между замерами — по монотонным часам: перевод часов назад не должен «замораживать» инциденты
+            long mono = Utils.MonoMs;
+            if (_lastTickMs != 0 && mono - _lastTickMs < 900) return;
+            _lastTickMs = mono;
             if (!_loaded) { lock (Gate) { if (!_loaded) Load(); } }
 
             int sustain = alerts != null ? Math.Max(6, Math.Min(30, alerts.Sustain)) : 10;
@@ -240,9 +245,9 @@ namespace SysWidget
 
             // рост памяти (пересчёт по 10-минутному окну — раз в 5 секунд, не каждую секунду)
             string growth = _growthCache;
-            if ((now - _lastGrowth).TotalSeconds >= 5)
+            if (mono - _lastGrowthMs >= 5000)
             {
-                _lastGrowth = now;
+                _lastGrowthMs = mono;
                 growth = "";
                 List<PS> grow = AggProcs(now.AddMinutes(-10), now);
                 double bestGrow = 0; PS growP = null;
@@ -372,7 +377,7 @@ namespace SysWidget
             LiveAt = now;
             Version++;
 
-            if (changed || (_dirty && (now - _lastSave).TotalSeconds >= 15)) Save();
+            if (changed || (_dirty && mono - _lastSaveMs >= 15000)) Save();
         }
 
         static string ThrottleText(double cpuA, double perfA)

@@ -60,10 +60,15 @@ namespace SysWidget
             {
                 using (var p = new Ping())
                 {
+                    // у ответа «срок жизни истёк» (промежуточный узел трассировки) RoundtripTime всегда 0,
+                    // поэтому время до узла меряем секундомером
+                    var sw = Stopwatch.StartNew();
                     PingReply r = p.Send(ip, timeoutMs, new byte[32], new PingOptions(ttl, true));
+                    sw.Stop();
                     status = r.Status;
                     from = r.Address;
-                    if (r.Status == IPStatus.Success || r.Status == IPStatus.TtlExpired) return r.RoundtripTime;
+                    if (r.Status == IPStatus.Success) return r.RoundtripTime;
+                    if (r.Status == IPStatus.TtlExpired) return Math.Max(r.RoundtripTime, sw.Elapsed.TotalMilliseconds);
                     return -1;
                 }
             }

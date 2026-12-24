@@ -26,7 +26,7 @@ namespace SysWidget
         static readonly string[] NonGames =
         {
             "chrome", "msedge", "firefox", "opera", "opera_gx", "brave", "vivaldi", "yandex", "browser", "iexplore",
-            "thorium", "waterfox", "vivaldi.exe", "systwidget",
+            "thorium", "waterfox", "vivaldi.exe", "syswidget",
             "vlc", "mpv", "wmplayer", "potplayermini64", "potplayermini", "mpc-hc64", "mpc-be64", "kmplayer",
             "video.ui", "microsoft.media.player", "movies&tv", "zune",
             "powerpnt", "acrord32", "acrobat", "sumatrapdf"
@@ -39,6 +39,9 @@ namespace SysWidget
             foreach (string x in NonGames) if (string.Equals(n, GameBoost.NormName(x), StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
+
+        /// <summary>Имя процесса игры, за которой сейчас идёт наблюдение (пусто — не идёт).</summary>
+        public static string CurrentGame { get { return _active && !_ignored ? _game : ""; } }
 
         /// <summary>Вызывается каждый замер: fullscreen — сейчас полноэкранное приложение. Возвращает текст для плашки, когда отчёт готов.</summary>
         public static string Tick(bool fullscreen)
@@ -86,8 +89,7 @@ namespace SysWidget
         {
             public string Name = "";
             public double SumCpu, MaxRam, SumIo;
-            public int Count;
-            public double AvgCpu { get { return Count > 0 ? SumCpu / Count : 0; } }
+            public double AvgCpu;      // среднее за всю игру: минуты, когда процесса не было в топе, считаются нулём
         }
 
         public static string ReportPath { get { return AppPaths.File_("gamereport.txt"); } }
@@ -156,7 +158,6 @@ namespace SysWidget
                     if (!ProcessPanel.CanClose(p.Name) || SecurityProcs.IsProtected(p.Name)) continue;
                     BgStat st;
                     if (!bg.TryGetValue(norm, out st)) { st = new BgStat { Name = p.Name }; bg[norm] = st; }
-                    st.Count++;
                     st.SumCpu += p.Cpu;
                     if (p.RamMb > st.MaxRam) st.MaxRam = p.RamMb;
                     st.SumIo += p.IoMBs;
@@ -164,6 +165,7 @@ namespace SysWidget
             }
             if (n > 0) { cpuAvg /= n; gpuAvg /= n; diskAvg /= n; netAvg /= n; }
             var bgList = new List<BgStat>(bg.Values);
+            foreach (BgStat st in bgList) st.AvgCpu = n > 0 ? st.SumCpu / n : 0;
             bgList.Sort(delegate(BgStat a, BgStat b)
             {
                 int c = b.AvgCpu.CompareTo(a.AvgCpu);

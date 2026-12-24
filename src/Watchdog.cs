@@ -47,6 +47,7 @@ namespace SysWidget
         static readonly Dictionary<string, DateTime> _ignore = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         static List<WatchIssue> _issues = new List<WatchIssue>();
         static int _tick;
+        static int _busy;
         static bool _cfgLoaded;
         static bool _autoRestart;
         static volatile bool _paused;
@@ -110,6 +111,9 @@ namespace SysWidget
 
         static void Tick()
         {
+            // один проход за раз: таймер (раз в 3 с) и кнопка «Проверить сейчас» не должны идти
+            // одновременно и менять словари наперегонки
+            if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0) return;
             try
             {
                 if (_paused) return;
@@ -152,7 +156,10 @@ namespace SysWidget
                         string key = hpid + "|" + nm;
                         alive.Add(key);
                         DateTime since;
-                        if (!_hungSince.TryGetValue(key, out since)) { since = now; _hungSince[key] = now; }
+                        lock (Gate)
+                        {
+                            if (!_hungSince.TryGetValue(key, out since)) { since = now; _hungSince[key] = now; }
+                        }
                         double sec = (now - since).TotalSeconds;
                         if (sec < 6) continue;
                         string path = "";
@@ -168,11 +175,20 @@ namespace SysWidget
                         lock (Gate) { EnsureCfg(); auto = _autoRestart; }
                         if (auto && sec >= 25)
                         {
-                            DateTime lastR;
-                            lock (Gate) _restarted.TryGetValue(nm, out lastR);
-                            if (lastR == default(DateTime) || (now - lastR).TotalMinutes >= 10)
+                            // проверка и отметка о перезапуске — под одной блокировкой, чтобы не запустить дважды
+                            bool mayRestart = false;
+                            lock (Gate)
                             {
-                                lock (Gate) _restarted[nm] = now;
+                                DateTime lastR;
+                                _restarted.TryGetValue(nm, out lastR);
+                                if (lastR == default(DateTime) || (now - lastR).TotalMinutes >= 10)
+                                {
+                                    _restarted[nm] = now;
+                                    mayRestart = true;
+                                }
+                            }
+                            if (mayRestart)
+                            {
                                 string err = Restart(hpid, nm, path);
                                 Notify("auto|" + nm, err.Length == 0
                                     ? Lang.S("Зависания: ", "Hangs: ") + nm + Lang.S(" зависло и перезапущено (отчёт «Чёрного ящика» снят)", " hung and was restarted (black box report captured)")
@@ -206,13 +222,16 @@ namespace SysWidget
                 catch { }
 
                 // забыть завершившиеся зависания
-                var gone = new List<string>();
-                foreach (string k in _hungSince.Keys) if (!alive.Contains(k)) gone.Add(k);
-                foreach (string k in gone) _hungSince.Remove(k);
-                if (_tick % 100 == 0)
+                lock (Gate)
                 {
-                    foreach (string k in new List<string>(_ignore.Keys)) if (_ignore[k] < now) _ignore.Remove(k);
-                    foreach (string k in new List<string>(_notified.Keys)) if ((now - _notified[k]).TotalMinutes > 120) _notified.Remove(k);
+                    var gone = new List<string>();
+                    foreach (string k in _hungSince.Keys) if (!alive.Contains(k)) gone.Add(k);
+                    foreach (string k in gone) _hungSince.Remove(k);
+                    if (_tick % 100 == 0)
+                    {
+                        foreach (string k in new List<string>(_ignore.Keys)) if (_ignore[k] < now) _ignore.Remove(k);
+                        foreach (string k in new List<string>(_notified.Keys)) if ((now - _notified[k]).TotalMinutes > 120) _notified.Remove(k);
+                    }
                 }
 
                 lock (Gate)
@@ -222,6 +241,7 @@ namespace SysWidget
                 }
             }
             catch (Exception ex) { ErrorLog.Write("watchdog tick", ex); }
+            finally { Interlocked.Exchange(ref _busy, 0); }
         }
 
         public static void CheckNow()
@@ -319,15 +339,8 @@ namespace SysWidget
             if (err.Length > 0) return err;
             try { BlackBox.CaptureRecent(); } catch { }      // отчёт «что было» до перезапуска
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return Lang.S("программа завершена, но путь к exe неизвестен — запустите её вручную", "the program was ended, but the exe path is unknown — start it manually");
-            try
-            {
-                var psi = new ProcessStartInfo(path);
-                psi.UseShellExecute = true;
-                psi.WorkingDirectory = Path.GetDirectoryName(path);
-                Process.Start(psi);
-                return "";
-            }
-            catch (Exception ex) { ErrorLog.Write("watchdog restart", ex); return ex.Message; }
+            string derr = Utils.StartProgram(path, "", Path.GetDirectoryName(path));
+            return derr;
         }
 
         /// <summary>«Починить приложение»: перезапустить (завершить и снова запустить по известному пути).</summary>

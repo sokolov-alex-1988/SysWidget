@@ -26,8 +26,8 @@ namespace SysWidget
         static readonly object Gate = new object();
         public static volatile bool Running;
         public static volatile SysStats Stats;
-        static TcpListener _srv;
-        static Thread _th;
+        static readonly List<TcpListener> _srvs = new List<TcpListener>();
+        static readonly List<Thread> _ths = new List<Thread>();
         static int _port = 8765;
         static string _token = "";
         static bool _auto;
@@ -98,11 +98,23 @@ namespace SysWidget
             }
         }
 
-        public static string LocalIp()
+        static bool IsPrivateV4(byte[] b)
         {
+            if (b[0] == 10) return true;
+            if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return true;
+            if (b[0] == 192 && b[1] == 168) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Адреса, на которых слушает веб-панель: только частные адреса локальной сети (10.x, 172.16–31.x,
+        /// 192.168.x). На публичных, VPN и прочих интерфейсах сервер не открывается. Нет частных — 127.0.0.1.
+        /// </summary>
+        public static List<IPAddress> LocalAddresses()
+        {
+            var res = new List<IPAddress>();
             try
             {
-                string fallback = "";
                 foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
                 {
                     if (ni.OperationalStatus != OperationalStatus.Up) continue;
@@ -110,13 +122,30 @@ namespace SysWidget
                     foreach (UnicastIPAddressInformation u in ni.GetIPProperties().UnicastAddresses)
                     {
                         if (u.Address.AddressFamily != AddressFamily.InterNetwork) continue;
-                        string s = u.Address.ToString();
-                        if (s.StartsWith("169.254.") || s.StartsWith("127.")) continue;
-                        if (u.Address.GetAddressBytes()[0] == 192 && u.Address.GetAddressBytes()[1] == 168) return s;
-                        if (fallback.Length == 0) fallback = s;
+                        byte[] b = u.Address.GetAddressBytes();
+                        if (!IsPrivateV4(b)) continue;
+                        bool dup = false;
+                        foreach (IPAddress x in res) if (x.Equals(u.Address)) dup = true;
+                        if (!dup) res.Add(u.Address);
                     }
                 }
-                if (fallback.Length > 0) return fallback;
+            }
+            catch { }
+            if (res.Count == 0) res.Add(IPAddress.Loopback);
+            return res;
+        }
+
+        public static string LocalIp()
+        {
+            try
+            {
+                List<IPAddress> addrs = LocalAddresses();
+                foreach (IPAddress a in addrs)
+                {
+                    byte[] b = a.GetAddressBytes();
+                    if (b[0] == 192 && b[1] == 168) return a.ToString();
+                }
+                if (addrs.Count > 0) return addrs[0].ToString();
             }
             catch { }
             return "127.0.0.1";
@@ -133,32 +162,50 @@ namespace SysWidget
             lock (Gate)
             {
                 EnsureLoaded();
-                if (Running && _srv != null) return "";
+                if (Running && _srvs.Count > 0) return "";
+                List<IPAddress> addrs = LocalAddresses();
                 int startPort = _port;
                 for (int attempt = 0; attempt < 6; attempt++)
                 {
                     int p = startPort + attempt;
+                    var started = new List<TcpListener>();
                     try
                     {
-                        var l = new TcpListener(IPAddress.Any, p);
-                        l.Start();
-                        _srv = l;
-                        _port = p;
-                        Running = true;
-                        _th = new Thread(ListenLoop);
-                        _th.IsBackground = true;
-                        _th.Name = "SysWidgetWebPanel";
-                        _th.Start();
-                        Save();
-                        ActionLog.Add(0, Lang.S("Веб-панель запущена: ", "Web panel started: ") + Url());
-                        return "";
+                        foreach (IPAddress a in addrs)
+                        {
+                            var l = new TcpListener(a, p);
+                            l.Start();
+                            started.Add(l);
+                        }
                     }
                     catch (SocketException)
                     {
-                        try { if (_srv != null) _srv.Stop(); } catch { }
-                        _srv = null;
+                        foreach (TcpListener l in started) { try { l.Stop(); } catch { } }
+                        continue;
                     }
-                    catch (Exception ex) { ErrorLog.Write("webpanel start", ex); return ex.Message; }
+                    catch (Exception ex)
+                    {
+                        foreach (TcpListener l in started) { try { l.Stop(); } catch { } }
+                        ErrorLog.Write("webpanel start", ex);
+                        return ex.Message;
+                    }
+                    _srvs.Clear();
+                    _ths.Clear();
+                    _port = p;
+                    Running = true;
+                    foreach (TcpListener l in started)
+                    {
+                        TcpListener srv = l;
+                        _srvs.Add(srv);
+                        var th = new Thread(delegate() { ListenLoop(srv); });
+                        th.IsBackground = true;
+                        th.Name = "SysWidgetWebPanel";
+                        th.Start();
+                        _ths.Add(th);
+                    }
+                    Save();
+                    ActionLog.Add(0, Lang.S("Веб-панель запущена: ", "Web panel started: ") + Url());
+                    return "";
                 }
                 return Lang.S("Не удалось занять порт (заняты ", "Could not bind a port (busy: ") + startPort + "–" + (startPort + 5) + ").";
             }
@@ -168,10 +215,11 @@ namespace SysWidget
         {
             lock (Gate)
             {
-                if (!Running && _srv == null) return;
+                if (!Running && _srvs.Count == 0) return;
                 Running = false;
-                try { if (_srv != null) _srv.Stop(); } catch { }
-                _srv = null;
+                foreach (TcpListener l in _srvs) { try { l.Stop(); } catch { } }
+                _srvs.Clear();
+                _ths.Clear();
                 ActionLog.Add(0, Lang.S("Веб-панель остановлена", "Web panel stopped"));
             }
         }
@@ -184,15 +232,14 @@ namespace SysWidget
             if (auto) { try { Start(); } catch (Exception ex) { ErrorLog.Write("webpanel auto", ex); } }
         }
 
-        static void ListenLoop()
+        static void ListenLoop(TcpListener srv)
         {
             while (Running)
             {
-                TcpListener srv = _srv;
                 if (srv == null) break;
                 TcpClient cl = null;
                 try { cl = srv.AcceptTcpClient(); }
-                catch { if (!Running) break; continue; }
+                catch { if (!Running) break; Thread.Sleep(50); continue; }
                 ThreadPool.QueueUserWorkItem(delegate { Handle(cl); });
             }
         }

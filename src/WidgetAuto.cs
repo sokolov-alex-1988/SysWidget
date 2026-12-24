@@ -470,9 +470,14 @@ namespace SysWidget
                     case "run":
                         if (!string.IsNullOrEmpty(r.ActionArg))
                         {
-                            var psi = new ProcessStartInfo(r.ActionArg.Trim());
-                            psi.UseShellExecute = true;
-                            Process.Start(psi);
+                            // при работе с правами администратора запускаем через проводник, чтобы программа
+                            // не получила права администратора молча вместе с виджетом
+                            string rexe, rargs;
+                            DelayedStart.Split(r.ActionArg.Trim(), out rexe, out rargs);
+                            string rdir = "";
+                            try { rdir = Path.GetDirectoryName(rexe); } catch { }
+                            string rerr = Utils.StartProgram(rexe, rargs, rdir);
+                            if (rerr.Length > 0) ErrorLog.Write("autopilot run " + r.ActionArg, new Exception(rerr));
                         }
                         break;
                     case "quiet_on":
@@ -494,8 +499,17 @@ namespace SysWidget
                         break;
                     }
                     case "profile":
-                        ApplyAutoProfile(r.ActionArg);
+                    {
+                        // правило включает профиль, а не переключает его: повторное срабатывание
+                        // (раз в Cooldown) не должно выключать уже активный профиль
+                        string want = (r.ActionArg ?? "").Trim().ToLowerInvariant();
+                        if (want.Length > 0)
+                        {
+                            AutoProfileState pcur = AutoPilotStore.Profile;
+                            if (!string.Equals(pcur.Active, want, StringComparison.OrdinalIgnoreCase)) ApplyAutoProfile(r.ActionArg);
+                        }
                         break;
+                    }
                     case "prio_low":
                         AutoPilotLowerPriority(r.ActionArg);
                         break;
@@ -749,6 +763,7 @@ namespace SysWidget
 
         bool _fsActive, _fsGameApplied;
         DateTime _fsSince = DateTime.MinValue;
+        DateTime _fsLeftSince = DateTime.MinValue;
 
         /// <summary>
         /// «Тишина в полном экране»: если на переднем плане игра, видео или презентация во весь экран
@@ -762,6 +777,7 @@ namespace SysWidget
             try { active = Native.UserBusy(); } catch { }
             if (active)
             {
+                _fsLeftSince = DateTime.MinValue;
                 if (_fsSince == DateTime.MinValue) _fsSince = now;
                 if (!_fsActive && (now - _fsSince).TotalSeconds >= 2.0)
                 {
@@ -792,6 +808,11 @@ namespace SysWidget
                 _fsSince = DateTime.MinValue;
                 if (_fsActive)
                 {
+                    // короткий Alt+Tab (проверка сообщения, переключение окна) не выключает профиль и не обрывает
+                    // отчёт после игры: выходим из полного экрана, только если его нет дольше 2 секунд
+                    if (_fsLeftSince == DateTime.MinValue) _fsLeftSince = now;
+                    if ((now - _fsLeftSince).TotalSeconds < 2.0) return;
+                    _fsLeftSince = DateTime.MinValue;
                     _fsActive = false;
                     _alerts.ForceQuiet = false;
                     Watchdog.SetPaused(false);
@@ -865,9 +886,11 @@ namespace SysWidget
 
         // ------------------------------------------------------------ «Игра»: опции профиля
 
-        static bool _gameModeChanged, _gameDvrChanged;
-
-        /// <summary>Дополнительные действия профиля «Игра» по настройкам раздела «Игры»: реже обновление, Game Mode/DVR, фон ниже приоритетом.</summary>
+        /// <summary>
+        /// Дополнительные действия профиля «Игра» по настройкам раздела «Игры»: реже обновление, Game Mode/DVR,
+        /// фон ниже приоритетом. Прежние значения реестра сохраняются в GameProfileState (gameprofile.txt),
+        /// чтобы точный откат работал и после сбоя или перезапуска виджета.
+        /// </summary>
         void EnterGameExtras()
         {
             try
@@ -875,10 +898,25 @@ namespace SysWidget
                 if (GameSettings.ReduceUpdates && Prefs.UpdateMs < 2000) SetUpdateMs(2000);
                 if (GameSettings.ProfileTweaks)
                 {
-                    if (!GameTweaks.GameModeEnabled && GameTweaks.SetGameMode(true, false).Length == 0) _gameModeChanged = true;
-                    if (GameTweaks.GameDvrEnabled && !GameTweaks.DvrPolicyBlocked && GameTweaks.SetGameDvr(false, false).Length == 0) _gameDvrChanged = true;
-                    if (_gameModeChanged || _gameDvrChanged)
+                    if (!GameTweaks.GameModeEnabled)
+                    {
+                        string prev = GameTweaks.Raw(GameTweaks.ModeSpec);
+                        GameTweaks.SetGameMode(true, false);
+                        if (prev != "1" && GameTweaks.Raw(GameTweaks.ModeSpec) == "1") GameProfileState.ModePrev = prev;
+                    }
+                    if (GameTweaks.GameDvrEnabled && !GameTweaks.DvrPolicyBlocked)
+                    {
+                        string d1 = GameTweaks.Raw(GameTweaks.DvrSpec1), d2 = GameTweaks.Raw(GameTweaks.DvrSpec2);
+                        GameTweaks.SetGameDvr(false, false);
+                        // восстанавливаем именно то, что было: значения могли быть разными или отсутствовать
+                        if (d1 != "0" && GameTweaks.Raw(GameTweaks.DvrSpec1) == "0") GameProfileState.Dvr1Prev = d1;
+                        if (d2 != "0" && GameTweaks.Raw(GameTweaks.DvrSpec2) == "0") GameProfileState.Dvr2Prev = d2;
+                    }
+                    if (GameProfileState.ModePrev != null || GameProfileState.Dvr1Prev != null || GameProfileState.Dvr2Prev != null)
+                    {
+                        GameProfileState.Save();
                         ActionLog.Add(0, Lang.S("Профиль «Игра»: игровой режим Windows включён / Game DVR выключена (вернутся при выходе)", "Game profile: Windows Game Mode on / Game DVR off (will be restored on exit)"));
+                    }
                 }
                 if (GameSettings.LowerBackground) GameBoost.LowerBackgroundAsync();
             }
@@ -888,12 +926,7 @@ namespace SysWidget
         /// <summary>Вернуть настройки Windows и приоритеты, которые менял профиль «Игра».</summary>
         void ExitGameExtras()
         {
-            try
-            {
-                if (_gameModeChanged) { GameTweaks.SetGameMode(false, false); _gameModeChanged = false; }
-                if (_gameDvrChanged) { GameTweaks.SetGameDvr(true, false); _gameDvrChanged = false; }
-                GameBoost.RestoreBackground();
-            }
+            try { GameProfileState.RestoreAll(); }
             catch (Exception ex) { ErrorLog.Write("game profile extras exit", ex); }
         }
 

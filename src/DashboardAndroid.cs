@@ -35,6 +35,7 @@ namespace SysWidget
         DispatcherTimer _adbTimer;
         int _adbBusy;
         int _adbTick;
+        bool _adbScanBusy;
         readonly List<string> _adbKnown = new List<string>();     // адреса, к которым уже подключались
         bool _adbAutoConnect;
         bool _adbHasOnline;
@@ -1061,7 +1062,8 @@ namespace SysWidget
 
         void AdbScan()
         {
-            if (_win == null || !AdbBoot.IsReady) return;
+            if (_win == null || !AdbBoot.IsReady || _adbScanBusy) return;
+            _adbScanBusy = true;
             _adbFound.Visibility = Visibility.Visible;
             _adbFound.Children.Clear();
             _adbFound.Children.Add(FoundText(Lang.S("Поиск устройств в сети…", "Searching the network…")));
@@ -1074,9 +1076,10 @@ namespace SysWidget
                 catch (Exception ex) { ErrorLog.Write("adb scan", ex); }
 
                 Window w = _win;
-                if (w == null) return;
+                if (w == null) { _adbScanBusy = false; return; }
                 w.Dispatcher.BeginInvoke((Action)delegate
                 {
+                    _adbScanBusy = false;
                     if (_win == null || _adbFound == null) return;
                     _adbFound.Children.Clear();
                     if (found.Count == 0)

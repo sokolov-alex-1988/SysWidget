@@ -129,19 +129,26 @@ namespace SysWidget
 
         // ------------------------------------------------------------ чтение
 
-        /// <summary>Прочитать пакеты устройства. Ошибки — в error, список всегда не null.</summary>
+        // ограничение времени на одну shell-команду: если телефон отключился, вкладка не ждёт минутами
+        const int ShellTimeout = 12000;
+
+        /// <summary>Прочитать пакеты устройства. Ошибки — в error, список всегда не null (пустой при ошибке).</summary>
         public static List<AndroidPackage> Load(string serial, out string error, out string info)
         {
             error = "";
             info = "";
             var list = new List<AndroidPackage>();
+            string err;
 
-            HashSet<string> installed = Packages(serial, "", out error);
-            if (installed.Count == 0 && error.Length > 0) return list;
+            HashSet<string> installed = Packages(serial, "", out err);
+            if (installed == null) { error = err; return list; }
 
-            HashSet<string> system = Packages(serial, "-s", out error);
-            HashSet<string> enabled = Packages(serial, "-e", out error);
-            HashSet<string> all = Packages(serial, "-u", out error);
+            HashSet<string> system = Packages(serial, "-s", out err);
+            if (system == null) { error = err; return list; }
+            HashSet<string> enabled = Packages(serial, "-e", out err);
+            if (enabled == null) { error = err; return list; }
+            HashSet<string> all = Packages(serial, "-u", out err);
+            if (all == null) { error = err; return list; }
 
             // «все известные» шире установленных: -u включает удалённые для пользователя
             var names = new HashSet<string>(installed, StringComparer.OrdinalIgnoreCase);
@@ -169,13 +176,35 @@ namespace SysWidget
             return list;
         }
 
+        /// <summary>Ответ adb — ошибка, а не список пакетов? (отключённое устройство, нет прав, таймаут).</summary>
+        static bool AdbError(string outp, int code)
+        {
+            if (string.IsNullOrEmpty(outp)) return true;
+            if (outp.IndexOf("package:", StringComparison.Ordinal) >= 0) return false;
+            if (code != 0) return true;
+            string low = outp.ToLowerInvariant();
+            return low.IndexOf("error", StringComparison.Ordinal) >= 0 || low.IndexOf("not found", StringComparison.Ordinal) >= 0
+                || low.IndexOf("offline", StringComparison.Ordinal) >= 0 || low.IndexOf("unauthorized", StringComparison.Ordinal) >= 0
+                || low.IndexOf("no devices", StringComparison.Ordinal) >= 0 || low.IndexOf("timeout", StringComparison.Ordinal) >= 0
+                || low.IndexOf("adb:", StringComparison.Ordinal) >= 0;
+        }
+
+        static string AdbErrText(string outp)
+        {
+            string s = (outp ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+            if (s.Length == 0) return Lang.S("устройство не ответило", "the device did not respond");
+            if (s.Length > 120) s = s.Substring(0, 120) + "…";
+            return s;
+        }
+
+        /// <summary>Список пакетов или null при ошибке связи (тогда error — причина, а не пустой список).</summary>
         static HashSet<string> Packages(string serial, string args, out string error)
         {
             error = "";
             var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             int code;
-            string outp = AdbClient.Shell(serial, "pm list packages " + args, out code);
-            if (outp.Length == 0) { error = Lang.S("устройство не ответило", "the device did not respond"); return set; }
+            string outp = AdbClient.Shell(serial, "pm list packages " + args, ShellTimeout, out code);
+            if (AdbError(outp, code)) { error = AdbErrText(outp); return null; }
             foreach (string raw in outp.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string line = raw.Trim();
@@ -188,27 +217,52 @@ namespace SysWidget
 
         /// <summary>
         /// Размеры по пакетам из `dumpsys diskstats` (Android 8+ отдаёт appSize/dataSize/cacheSize).
+        /// Формат вывода отличается между версиями Android: понимаем и «package:имя,appSize:N,...»,
+        /// и «имя: appSize=N, dataSize=N, cacheSize=N», и «имя: appSize, dataSize, cacheSize» (три числа).
         /// Если устройство такого не отдаёт — размеры остаются неизвестными, это не ошибка.
         /// </summary>
         static void Sizes(string serial, List<AndroidPackage> list)
         {
             int code;
-            string outp = AdbClient.Shell(serial, "dumpsys diskstats", out code);
+            string outp = AdbClient.Shell(serial, "dumpsys diskstats", ShellTimeout, out code);
             if (outp.Length == 0) return;
 
             var map = new Dictionary<string, AndroidPackage>(StringComparer.OrdinalIgnoreCase);
             foreach (AndroidPackage p in list) map[p.Name] = p;
 
-            var re = new Regex(@"package:([^,\s]+),appSize:(\d+),dataSize:(\d+),cacheSize:(\d+)",
-                               RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-            foreach (Match m in re.Matches(outp))
+            var keyed = new Regex(@"(appSize|dataSize|cacheSize)\s*[:=]\s*(\d+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            var lineRe = new Regex(@"^\s*(?:package:)?([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)\s*[,:]\s*(.+)$", RegexOptions.CultureInvariant);
+            var numRe = new Regex(@"\d+", RegexOptions.CultureInvariant);
+            foreach (string raw in outp.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
+                Match m = lineRe.Match(raw);
+                if (!m.Success) continue;
                 AndroidPackage p;
                 if (!map.TryGetValue(m.Groups[1].Value, out p)) continue;
-                long v;
-                if (long.TryParse(m.Groups[2].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out v)) p.ApkBytes = v;
-                if (long.TryParse(m.Groups[3].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out v)) p.DataBytes = v;
-                if (long.TryParse(m.Groups[4].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out v)) p.CacheBytes = v;
+                string rest = m.Groups[2].Value;
+                bool any = false;
+                foreach (Match km in keyed.Matches(rest))
+                {
+                    long v;
+                    if (!long.TryParse(km.Groups[2].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out v)) continue;
+                    string k = km.Groups[1].Value.ToLowerInvariant();
+                    if (k == "appsize") p.ApkBytes = v;
+                    else if (k == "datasize") p.DataBytes = v;
+                    else if (k == "cachesize") p.CacheBytes = v;
+                    any = true;
+                }
+                if (any) continue;
+                MatchCollection nums = numRe.Matches(rest);
+                if (nums.Count >= 3)
+                {
+                    long v0, v1, v2;
+                    if (long.TryParse(nums[0].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out v0)
+                        && long.TryParse(nums[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out v1)
+                        && long.TryParse(nums[2].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out v2))
+                    {
+                        p.ApkBytes = v0; p.DataBytes = v1; p.CacheBytes = v2;
+                    }
+                }
             }
         }
 
@@ -224,7 +278,7 @@ namespace SysWidget
 
             string free = "";
             int code;
-            string df = AdbClient.Shell(serial, "df /data", out code);
+            string df = AdbClient.Shell(serial, "df /data", ShellTimeout, out code);
             foreach (string raw in df.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
             {
                 string line = raw.Trim();
@@ -245,7 +299,7 @@ namespace SysWidget
         static string Prop(string serial, string name)
         {
             int code;
-            string v = AdbClient.Shell(serial, "getprop " + name, out code);
+            string v = AdbClient.Shell(serial, "getprop " + name, ShellTimeout, out code);
             return v.Replace("\r", "").Replace("\n", "").Trim();
         }
 
@@ -267,39 +321,54 @@ namespace SysWidget
 
         public static string KillBackground(string serial, out int code)
         {
-            return AdbClient.Shell(serial, "am kill-all", out code);
+            return AdbClient.Shell(serial, "am kill-all", ShellTimeout, out code);
         }
 
         public static string ForceStop(string serial, string package, out int code)
         {
-            return AdbClient.Shell(serial, "am force-stop " + package, out code);
+            if (!ValidPackage(package)) { code = -1; return BadPackage(code); }
+            return AdbClient.Shell(serial, "am force-stop " + package, ShellTimeout, out code);
         }
 
         public static string Disable(string serial, string package, out int code)
         {
-            return AdbClient.Shell(serial, "pm disable-user --user 0 " + package, out code);
+            if (!ValidPackage(package)) { code = -1; return BadPackage(code); }
+            return AdbClient.Shell(serial, "pm disable-user --user 0 " + package, ShellTimeout, out code);
         }
 
         public static string Enable(string serial, string package, out int code)
         {
-            return AdbClient.Shell(serial, "pm enable " + package, out code);
+            if (!ValidPackage(package)) { code = -1; return BadPackage(code); }
+            return AdbClient.Shell(serial, "pm enable " + package, ShellTimeout, out code);
         }
 
         public static string UninstallUser(string serial, string package, out int code)
         {
-            return AdbClient.Shell(serial, "pm uninstall --user 0 " + package, out code);
+            if (!ValidPackage(package)) { code = -1; return BadPackage(code); }
+            return AdbClient.Shell(serial, "pm uninstall --user 0 " + package, ShellTimeout, out code);
         }
 
         public static string Restore(string serial, string package, out int code)
         {
-            return AdbClient.Shell(serial, "cmd package install-existing --user 0 " + package, out code);
+            if (!ValidPackage(package)) { code = -1; return BadPackage(code); }
+            return AdbClient.Shell(serial, "cmd package install-existing --user 0 " + package, ShellTimeout, out code);
         }
+
+        /// <summary>Имя пакета Android: латинские буквы, цифры, подчёркивания через точку (защита от подстановки в adb shell).</summary>
+        static readonly Regex PkgNameRe = new Regex(@"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$", RegexOptions.CultureInvariant);
+
+        public static bool ValidPackage(string package)
+        {
+            return !string.IsNullOrEmpty(package) && package.Length <= 255 && PkgNameRe.IsMatch(package);
+        }
+
+        static string BadPackage(int code) { return Lang.S("недопустимое имя пакета", "invalid package name"); }
 
         /// <summary>Пакет лаунчера (главный экран) — его удалять нельзя.</summary>
         public static string LauncherPackage(string serial)
         {
             int code;
-            string outp = AdbClient.Shell(serial, "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME", out code);
+            string outp = AdbClient.Shell(serial, "cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME", ShellTimeout, out code);
             return ComponentPackage(outp);
         }
 
@@ -307,7 +376,7 @@ namespace SysWidget
         public static string KeyboardPackage(string serial)
         {
             int code;
-            string outp = AdbClient.Shell(serial, "settings get secure default_input_method", out code);
+            string outp = AdbClient.Shell(serial, "settings get secure default_input_method", ShellTimeout, out code);
             return ComponentPackage(outp);
         }
 

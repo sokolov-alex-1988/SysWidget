@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Security;
+using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 
@@ -168,26 +169,120 @@ namespace SysWidget
                 + "</Task>\r\n";
         }
 
+        /// <summary>
+        /// Папка программы защищена от записи обычных программ: задача планировщика запускает exe с правами
+        /// администратора, поэтому подмена файла в доступной для записи папке дала бы права администратора.
+        /// Program Files и Windows считаются защищёнными; для других мест смотрим права доступа папки.
+        /// </summary>
+        public static bool IsExeDirProtected(string exe)
+        {
+            try
+            {
+                string dir = Path.GetDirectoryName(Path.GetFullPath(exe));
+                if (string.IsNullOrEmpty(dir)) return false;
+                string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+                string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+                if (Utils.PathWithin(dir, pf) || Utils.PathWithin(dir, pf86) || Utils.PathWithin(dir, win)) return true;
+
+                var sec = new DirectoryInfo(dir).GetAccessControl();
+                SecurityIdentifier userSid = WindowsIdentity.GetCurrent().User;
+                var everyone = new SecurityIdentifier(WellKnownSidType.WorldSid, null);
+                var users = new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null);
+                var auth = new SecurityIdentifier(WellKnownSidType.AuthenticatedUserSid, null);
+                var inter = new SecurityIdentifier(WellKnownSidType.InteractiveSid, null);
+                const int writeBits = (int)(FileSystemRights.CreateFiles | FileSystemRights.WriteData | FileSystemRights.AppendData
+                    | FileSystemRights.CreateDirectories | FileSystemRights.Delete | FileSystemRights.DeleteSubdirectoriesAndFiles
+                    | FileSystemRights.Modify | FileSystemRights.FullControl | FileSystemRights.TakeOwnership | FileSystemRights.ChangePermissions);
+                foreach (FileSystemAccessRule r in sec.GetAccessRules(true, true, typeof(SecurityIdentifier)))
+                {
+                    if (r.AccessControlType != AccessControlType.Allow) continue;
+                    if (((int)r.FileSystemRights & writeBits) == 0) continue;
+                    SecurityIdentifier sid = r.IdentityReference as SecurityIdentifier;
+                    if (sid == null) continue;
+                    if (sid.Equals(userSid) || sid.Equals(everyone) || sid.Equals(users) || sid.Equals(auth) || sid.Equals(inter)) return false;
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Причина отказа включать режим администратора для exe из доступной на запись папки; пустая строка — можно.</summary>
+        public static string ExeDirError(string exe)
+        {
+            if (IsExeDirProtected(exe)) return "";
+            return Lang.S("Папка программы доступна для записи обычным программам, поэтому запускать из неё виджет с правами администратора небезопасно. Установите SysWidget в Program Files — там режим администратора включается.",
+                          "The program folder is writable by ordinary programs, so running the widget as administrator from it is unsafe. Install SysWidget into Program Files — administrator mode works there.");
+        }
+
+        /// <summary>Аргумент повышенного экземпляра, который создаёт задачу (см. TaskCli).</summary>
+        public const string TaskCliArg = "--admin-task";
+
         /// <summary>Создать задачу (покажет запрос UAC). Пустая строка — успех, иначе причина. Вызывать из фонового потока.</summary>
         public static string Enable()
         {
-            string tmp = null;
+            string dirErr = ExeDirError(Assembly.GetExecutingAssembly().Location);
+            if (dirErr.Length > 0) return dirErr;
+            if (IsElevated) return CreateTask();
             try
             {
+                // запрос прав поднимает наш же exe: так XML задачи не лежит во временной папке,
+                // куда может писать другой процесс пользователя (раньше его можно было подменить)
                 string exe = Assembly.GetExecutingAssembly().Location;
-                tmp = Path.Combine(Path.GetTempPath(), "syswidget-task-" + Guid.NewGuid().ToString("N") + ".xml");
-                File.WriteAllText(tmp, TaskXml(exe), Encoding.Unicode);
-                int code = RunSchtasks("/Create /TN \"" + TaskName + "\" /XML \"" + tmp + "\" /F", true);
-                return code == 0 ? "" : Reason(code);
+                var psi = new ProcessStartInfo(exe, TaskCliArg);
+                psi.UseShellExecute = true;
+                psi.WindowStyle = ProcessWindowStyle.Hidden;
+                psi.Verb = "runas";
+                using (Process p = Process.Start(psi))
+                {
+                    if (p == null) return Lang.S("не удалось показать запрос прав", "could not show the elevation prompt");
+                    if (!p.WaitForExit(120000)) return Lang.S("запрос прав не завершился", "the elevation prompt did not finish");
+                    if (p.ExitCode != 0) return Lang.S("не удалось создать задачу планировщика", "could not create the scheduled task");
+                    return "";
+                }
+            }
+            catch (Win32Exception ex)
+            {
+                if (ex.NativeErrorCode == 1223) return Lang.S("запрос UAC отклонён", "UAC prompt declined");
+                ErrorLog.Write("admin mode enable", ex);
+                return ex.Message;
             }
             catch (Exception ex)
             {
                 ErrorLog.Write("admin mode enable", ex);
                 return ex.Message;
             }
-            finally
+        }
+
+        /// <summary>Точка входа «--admin-task» (запускается с правами): создать задачу и выйти.</summary>
+        public static int TaskCli()
+        {
+            try { ErrorLog.Init(AppPaths.DataDir); } catch { }
+            string err = CreateTask();
+            if (err.Length > 0) ErrorLog.Write("admin task create", err);
+            return err.Length == 0 ? 0 : 1;
+        }
+
+        /// <summary>Создать задачу напрямую через COM-планировщик из XML в памяти (нужны права администратора).</summary>
+        static string CreateTask()
+        {
+            try
             {
-                if (tmp != null) { try { File.Delete(tmp); } catch { } }
+                string exe = Assembly.GetExecutingAssembly().Location;
+                string dirErr = ExeDirError(exe);
+                if (dirErr.Length > 0) return dirErr;
+                Type st = Type.GetTypeFromProgID("Schedule.Service");
+                if (st == null) return Lang.S("планировщик заданий недоступен", "Task Scheduler is not available");
+                dynamic svc = Activator.CreateInstance(st);
+                svc.Connect();
+                dynamic folder = svc.GetFolder("\\");
+                folder.RegisterTask(TaskName, TaskXml(exe), 6, WindowsIdentity.GetCurrent().Name, null, 3, null);
+                return "";
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("admin task create", ex);
+                return ex.Message;
             }
         }
 

@@ -68,17 +68,17 @@ namespace SysWidget
         sealed class Watch
         {
             public int Above;      // секунд подряд выше порога
-            public DateTime Last;  // когда срабатывало
+            public long LastMs;    // когда срабатывало (монотонные мс — не зависят от перевода часов)
             public bool Fired;
         }
 
-        readonly DateTime _start = DateTime.Now;
+        readonly long _startMs = Utils.MonoMs;
         readonly Watch[] _w = new Watch[4];
         readonly Dictionary<string, Watch> _periphW =
             new Dictionary<string, Watch>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, Watch> _diskW =
             new Dictionary<string, Watch>(StringComparer.OrdinalIgnoreCase);
-        DateTime _lastDiskCheck = DateTime.MinValue;
+        long _lastDiskCheckMs = -1;
 
         public Alerts()
         {
@@ -110,7 +110,7 @@ namespace SysWidget
 
         public void Update(SysStats s)
         {
-            if ((DateTime.Now - _start).TotalSeconds < Warmup) return;
+            if (Utils.MonoMs - _startMs < Warmup * 1000L) return;
             if (InQuiet())
             {
                 // тихие часы: отсчёт не копим, иначе сразу после них сработает старое
@@ -130,7 +130,7 @@ namespace SysWidget
         /// </summary>
         public void UpdatePeripherals(List<Peripheral> list)
         {
-            if (!Enabled || (DateTime.Now - _start).TotalSeconds < Warmup || list == null || InQuiet())
+            if (!Enabled || Utils.MonoMs - _startMs < Warmup * 1000L || list == null || InQuiet())
                 return;
 
             foreach (Peripheral p in list)
@@ -150,10 +150,10 @@ namespace SysWidget
                     w.Fired = false;
                     continue;
                 }
-                if (w.Fired && (DateTime.Now - w.Last).TotalSeconds < Cooldown) continue;
+                if (w.Fired && Utils.MonoMs - w.LastMs < Cooldown * 1000L) continue;
 
                 w.Fired = true;
-                w.Last = DateTime.Now;
+                w.LastMs = Utils.MonoMs;
                 Action<Peripheral> h = PeripheralLow;
                 AlertLog.Add(1, p.Name + ": " + Lang.S("заряд ", "battery ") + p.Battery + "%");
                 if (h != null) h(p);
@@ -166,9 +166,9 @@ namespace SysWidget
         /// </summary>
         void CheckDiskFree()
         {
-            if (!Enabled || (DateTime.Now - _start).TotalSeconds < Warmup || InQuiet()) return;
-            if ((DateTime.Now - _lastDiskCheck).TotalSeconds < 60) return;
-            _lastDiskCheck = DateTime.Now;
+            if (!Enabled || Utils.MonoMs - _startMs < Warmup * 1000L || InQuiet()) return;
+            if (_lastDiskCheckMs >= 0 && Utils.MonoMs - _lastDiskCheckMs < 60000) return;
+            _lastDiskCheckMs = Utils.MonoMs;
 
             DriveInfo[] drives;
             try { drives = DriveInfo.GetDrives(); }
@@ -196,10 +196,10 @@ namespace SysWidget
                         w.Fired = false;
                         continue;
                     }
-                    if (w.Fired && (DateTime.Now - w.Last).TotalSeconds < Cooldown) continue;
+                    if (w.Fired && Utils.MonoMs - w.LastMs < Cooldown * 1000L) continue;
 
                     w.Fired = true;
-                    w.Last = DateTime.Now;
+                    w.LastMs = Utils.MonoMs;
                     Action<string, double, double> h = DiskFreeLow;
                     AlertLog.Add(pct < 5 ? 2 : 1, Lang.S("Диск ", "Disk ") + d.Name.TrimEnd('\\') + Lang.S(": свободно ", ": free ")
                         + (free / 1073741824.0).ToString("0", System.Globalization.CultureInfo.InvariantCulture) + Lang.S(" ГБ (", " GB (")
@@ -229,10 +229,10 @@ namespace SysWidget
 
             w.Above++;
             if (w.Above < Sustain) return;
-            if (w.Fired && (DateTime.Now - w.Last).TotalSeconds < Cooldown) return;
+            if (w.Fired && Utils.MonoMs - w.LastMs < Cooldown * 1000L) return;
 
             w.Fired = true;
-            w.Last = DateTime.Now;
+            w.LastMs = Utils.MonoMs;
             w.Above = 0;   // повтор — только после новых Sustain секунд выше порога
 
             Action<AlertKind, double> h = Raised;

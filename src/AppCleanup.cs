@@ -94,6 +94,16 @@ namespace SysWidget
             "programs", "uninstall", "unins000", "setup", "redist", "redistributable", "x", "v"
         };
 
+        // папки-лаунчеры и общие корни: их нельзя считать «папкой программы» (иначе при удалении
+        // игры/клиента под нож попал бы весь Steam или Program Files)
+        static readonly string[] SharedInstallLeaves =
+        {
+            "steam", "steamapps", "epic games", "gog galaxy", "gog games", "ubisoft", "ubisoft game launcher",
+            "battle.net", "origin", "ea games", "ea desktop", "xboxgames", "riot games",
+            "program files", "program files (x86)", "programdata", "windows", "users", "common files",
+            "appdata", "local", "roaming", "documents", "desktop", "downloads", "python", "java", "jdk", "nodejs", "node.js"
+        };
+
         static readonly Regex RedistRe = new Regex(
             @"(visual c\+\+.*redistributable|vcredist|\.net (framework|runtime|desktop runtime)|windows desktop runtime|" +
             @"microsoft \.net|directx|physx|openal|xna framework|webview2 runtime|java.*runtime|jre|microsoft edge webview2)",
@@ -165,6 +175,8 @@ namespace SysWidget
                 string rel = full.Substring(Path.GetPathRoot(full).Length).TrimEnd('\\');
                 if (rel.Length == 0) return false;
                 if (full.IndexOf("\\Windows\\Installer", StringComparison.OrdinalIgnoreCase) >= 0) return false;
+                string leaf = Path.GetFileName(full.TrimEnd('\\')).ToLowerInvariant();
+                if (Array.IndexOf(SharedInstallLeaves, leaf) >= 0) return false;
                 return Directory.Exists(full);
             }
             catch { return false; }
@@ -218,13 +230,17 @@ namespace SysWidget
             List<string> t = Tokens(name);
             if (t.Count == 0) return;
             string all = Norm(string.Join("", t.ToArray()));
-            if (all.Length >= 3) AddUnique(s.Keys, all);
-            if (t.Count >= 2)
-            {
-                string last = t[t.Count - 1];
-                if (last.Length >= 4 && Array.IndexOf(Generic, last) < 0) AddUnique(s.Keys, Norm(last));
-                // «My App Studio» → «myappstudio»; последнее слово уже отброшено, если общее
-            }
+            // ключ — только всё имя целиком (без последнего слова): иначе «Adobe Photoshop 2024» давал
+            // ключ «2024», «Visual Studio Code» — «code», и под них попадали чужие папки вроде
+            // «Документы\2024» или «Документы\Code». Чисто числовые ключи тоже отбрасываем.
+            if (all.Length >= 3 && !IsDigits(all)) AddUnique(s.Keys, all);
+        }
+
+        static bool IsDigits(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return false;
+            for (int i = 0; i < s.Length; i++) if (s[i] < '0' || s[i] > '9') return false;
+            return true;
         }
 
         static void AddUnique(List<string> l, string v)
@@ -243,7 +259,7 @@ namespace SysWidget
                     foreach (string f in Directory.GetFiles(s.InstallDir, "*.exe"))
                     {
                         string stem = Norm(Path.GetFileNameWithoutExtension(f));
-                        if (stem.Length >= 4 && Array.IndexOf(Generic, stem) < 0) AddUnique(s.ExeStems, stem);
+                        if (stem.Length >= 5 && Array.IndexOf(Generic, stem) < 0) AddUnique(s.ExeStems, stem);
                     }
                     // exe из подпапок одного уровня (bin, app и т.п.)
                     foreach (string d in Directory.GetDirectories(s.InstallDir))
@@ -254,7 +270,7 @@ namespace SysWidget
                             foreach (string f in Directory.GetFiles(d, "*.exe"))
                             {
                                 string stem = Norm(Path.GetFileNameWithoutExtension(f));
-                                if (stem.Length >= 4 && Array.IndexOf(Generic, stem) < 0) AddUnique(s.ExeStems, stem);
+                                if (stem.Length >= 5 && Array.IndexOf(Generic, stem) < 0) AddUnique(s.ExeStems, stem);
                             }
                         }
                         catch { }
@@ -267,15 +283,38 @@ namespace SysWidget
             if (exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             {
                 string stem = Norm(Path.GetFileNameWithoutExtension(exe));
-                if (stem.Length >= 4 && Array.IndexOf(Generic, stem) < 0) AddUnique(s.ExeStems, stem);
+                if (stem.Length >= 5 && Array.IndexOf(Generic, stem) < 0) AddUnique(s.ExeStems, stem);
             }
         }
 
         static bool MatchesKey(string normName, Snapshot s)
         {
-            if (normName.Length < 3) return false;
-            for (int i = 0; i < s.Keys.Count; i++) if (s.Keys[i] == normName) return true;
-            for (int i = 0; i < s.ExeStems.Count; i++) if (s.ExeStems[i] == normName) return true;
+            return MatchedKey(normName, s).Length > 0;
+        }
+
+        static string MatchedKey(string normName, Snapshot s)
+        {
+            if (normName.Length < 3) return "";
+            for (int i = 0; i < s.Keys.Count; i++) if (s.Keys[i] == normName) return s.Keys[i];
+            for (int i = 0; i < s.ExeStems.Count; i++) if (s.ExeStems[i] == normName) return s.ExeStems[i];
+            return "";
+        }
+
+        /// <summary>
+        /// Папка похожа на общий родитель версий (например, «Python» с папкой «Python312» внутри):
+        /// такие папки не считаем остатком одной программы.
+        /// </summary>
+        static bool LooksLikeSharedParent(string dir, string key)
+        {
+            try
+            {
+                foreach (string sub in Directory.GetDirectories(dir))
+                {
+                    string n = Norm(Path.GetFileName(sub));
+                    if (n.Length > key.Length && n.StartsWith(key, StringComparison.Ordinal)) return true;
+                }
+            }
+            catch { }
             return false;
         }
 
@@ -524,7 +563,7 @@ namespace SysWidget
                 {
                     why = Lang.S("поставлена в тот же день, что и программа; общий компонент — может понадобиться другим программам",
                                  "installed on the same day as the program; a shared component — other programs may need it");
-                    defChecked = true;
+                    defChecked = false;
                 }
                 if (why.Length == 0) continue;
                 var ri = new RelInfo();
@@ -758,16 +797,17 @@ namespace SysWidget
             string p = path;
             string pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
             string pf86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             return (pf.Length > 0 && IsUnder(p, pf)) || (pf86.Length > 0 && IsUnder(p, pf86))
-                || p.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows), StringComparison.OrdinalIgnoreCase);
+                || (win.Length > 0 && (Utils.PathWithin(p, win) || string.Equals(p.TrimEnd('\\'), win.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)));
         }
 
         static void ScanDataRoots(Snapshot s, List<LeftoverItem> res, HashSet<string> found)
         {
             if (s.Keys.Count == 0 && s.ExeStems.Count == 0) return;
             var roots1 = new List<string>();
-            AddExisting(roots1, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
-            AddExisting(roots1, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86));
+            // Program Files сюда не входит: папку установки берём из InstallDirOf, а поиск
+            // «по имени» там задевал бы общие папки вроде Program Files\Python
             AddExisting(roots1, Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
             AddExisting(roots1, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
             AddExisting(roots1, Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
@@ -795,8 +835,10 @@ namespace SysWidget
                 {
                     if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;
                     string name = Path.GetFileName(sub);
-                    if (MatchesKey(Norm(name), s))
+                    string mk = MatchedKey(Norm(name), s);
+                    if (mk.Length > 0)
                     {
+                        if (LooksLikeSharedParent(sub, mk)) continue;
                         // не удаляем саму корневую папку профиля/Program Files, только её подпапки
                         AddFolder(res, found, sub, name, why, false);
                         continue;
@@ -810,7 +852,8 @@ namespace SysWidget
                             {
                                 if ((File.GetAttributes(sub2) & FileAttributes.ReparsePoint) != 0) continue;
                                 string name2 = Path.GetFileName(sub2);
-                                if (!MatchesKey(Norm(name2), s)) continue;
+                                string mk2 = MatchedKey(Norm(name2), s);
+                                if (mk2.Length == 0 || LooksLikeSharedParent(sub2, mk2)) continue;
                                 AddFolder(res, found, sub2, name2, why, false);
                                 // родительская папка издателя могла остаться пустой — запомним для уборки
                                 AddEmptyParentHint(res, sub, root);

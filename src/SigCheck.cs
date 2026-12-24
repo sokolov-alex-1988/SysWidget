@@ -83,6 +83,8 @@ namespace SysWidget
         static extern int WinVerifyTrust(IntPtr hwnd, ref Guid action, ref WINTRUST_DATA data);
         [DllImport("wintrust.dll", SetLastError = true)]
         static extern bool CryptCATAdminAcquireContext(out IntPtr hCatAdmin, IntPtr pgSubsystem, uint flags);
+        [DllImport("wintrust.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern bool CryptCATAdminAcquireContext2(out IntPtr hCatAdmin, IntPtr pgSubsystem, string pwszHashAlgorithm, IntPtr pStrongHashPolicy, uint flags);
         [DllImport("wintrust.dll", SetLastError = true)]
         static extern bool CryptCATAdminReleaseContext(IntPtr hCatAdmin, uint flags);
         [DllImport("wintrust.dll", SetLastError = true)]
@@ -102,19 +104,35 @@ namespace SysWidget
         const uint WTD_STATEACTION_VERIFY = 1, WTD_STATEACTION_CLOSE = 2;
         const uint WTD_CACHE_ONLY_URL_RETRIEVAL = 0x1000, WTD_REVOCATION_CHECK_NONE = 0x10;
 
-        static readonly Dictionary<string, SigInfo> Cache = new Dictionary<string, SigInfo>(StringComparer.OrdinalIgnoreCase);
+        sealed class Entry
+        {
+            public long Len;
+            public DateTime Mtime;
+            public SigInfo Info;
+        }
+
+        static readonly Dictionary<string, Entry> Cache = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         static readonly Queue<string> Pending = new Queue<string>();
         static readonly HashSet<string> Queued = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static Thread _worker;
 
-        /// <summary>Готовый результат проверки файла или null, если проверка ещё не закончилась (файл ставится в очередь).</summary>
+        /// <summary>
+        /// Готовый результат проверки файла или null, если проверка ещё не закончилась (файл ставится в очередь).
+        /// Результат привязан к размеру и времени изменения файла: если exe подменили, он проверяется заново.
+        /// </summary>
         public static SigInfo Get(string path)
         {
             if (string.IsNullOrEmpty(path)) return null;
+            FileInfo fi = null;
+            try { fi = new FileInfo(path); } catch { }
+            bool have = fi != null && fi.Exists;
             lock (Cache)
             {
-                SigInfo si;
-                if (Cache.TryGetValue(path, out si)) return si;
+                Entry e;
+                if (Cache.TryGetValue(path, out e))
+                {
+                    if (!have || (e.Len == fi.Length && e.Mtime == fi.LastWriteTimeUtc)) return e.Info;
+                }
                 if (Queued.Add(path))
                 {
                     Pending.Enqueue(path);
@@ -148,7 +166,9 @@ namespace SysWidget
                     ErrorLog.Write("sigcheck " + p, ex);
                     si = new SigInfo { Status = 2, Note = Lang.S("проверка не удалась", "check failed") };
                 }
-                lock (Cache) { Cache[p] = si; Queued.Remove(p); }
+                long len = 0; DateTime mt = DateTime.MinValue;
+                try { var fi = new FileInfo(p); if (fi.Exists) { len = fi.Length; mt = fi.LastWriteTimeUtc; } } catch { }
+                lock (Cache) { Cache[p] = new Entry { Len = len, Mtime = mt, Info = si }; Queued.Remove(p); }
             }
         }
 
@@ -230,13 +250,28 @@ namespace SysWidget
         static int VerifyByCatalog(string path, out string catalogPath)
         {
             catalogPath = "";
+            // каталоги Windows 11 подписаны по SHA-256, старые — по SHA-1: пробуем оба
+            int r = VerifyByCatalogAlg(path, "SHA256", ref catalogPath);
+            if (catalogPath.Length > 0) return r;
+            return VerifyByCatalogAlg(path, "", ref catalogPath);
+        }
+
+        static int VerifyByCatalogAlg(string path, string alg, ref string catalogPath)
+        {
             IntPtr admin = IntPtr.Zero;
             IntPtr catInfo = IntPtr.Zero;
             IntPtr hashPtr = IntPtr.Zero;
             IntPtr pci = IntPtr.Zero;
             try
             {
-                if (!CryptCATAdminAcquireContext(out admin, IntPtr.Zero, 0)) return unchecked((int)0x800B0100);
+                bool acq;
+                if (alg.Length > 0)
+                {
+                    try { acq = CryptCATAdminAcquireContext2(out admin, IntPtr.Zero, alg, IntPtr.Zero, 0); }
+                    catch (EntryPointNotFoundException) { return unchecked((int)0x800B0100); }
+                }
+                else acq = CryptCATAdminAcquireContext(out admin, IntPtr.Zero, 0);
+                if (!acq) return unchecked((int)0x800B0100);
                 using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
                 {
                     uint size = 0;

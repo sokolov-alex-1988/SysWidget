@@ -10,6 +10,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using Microsoft.Win32;
 
 namespace SysWidget
 {
@@ -233,18 +234,130 @@ namespace SysWidget
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
         static extern int SHFileOperation(ref SHFILEOPSTRUCT lpFileOp);
 
+        [StructLayout(LayoutKind.Sequential)]
+        struct SHQUERYRBINFO
+        {
+            public uint cbSize;
+            public long i64Size;
+            public long i64NumItems;
+        }
+
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+        static extern int SHQueryRecycleBin(string pszRootPath, ref SHQUERYRBINFO pSHQueryRBInfo);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        static extern bool GetVolumeNameForVolumeMountPoint(string lpszVolumeMountPoint, StringBuilder lpszVolumeName, uint cchBufferLength);
+
+        /// <summary>GUID тома («{…}») для корня диска или пустая строка.</summary>
+        static string VolumeGuid(string root)
+        {
+            try
+            {
+                var sb = new StringBuilder(64);
+                if (!GetVolumeNameForVolumeMountPoint(root, sb, (uint)sb.Capacity)) return "";
+                string s = sb.ToString();       // \\?\Volume{guid}\
+                int a = s.IndexOf('{'), b = s.LastIndexOf('}');
+                return a >= 0 && b > a ? s.Substring(a, b - a + 1) : "";
+            }
+            catch { return ""; }
+        }
+
+        /// <summary>
+        /// Проверить, что файл действительно уйдёт в корзину, а не удалится молча навсегда
+        /// (файл больше корзины, корзина отключена, диск не локальный). Пустая строка — можно.
+        /// </summary>
+        static string RecycleLimitError(string path, long size)
+        {
+            try
+            {
+                string root = Path.GetPathRoot(Path.GetFullPath(path));
+                if (string.IsNullOrEmpty(root)) return Lang.S("Не удалось определить диск файла.", "Could not determine the drive of the file.");
+                var di = new DriveInfo(root);
+                if (di.DriveType != DriveType.Fixed)
+                    return Lang.S("Корзина есть только на локальных дисках — файл был бы удалён навсегда.", "The Recycle Bin exists only on local drives — the file would be deleted permanently.");
+                string guid = VolumeGuid(root);
+                long maxBytes = 0;
+                bool nuke = false;
+                if (guid.Length > 0)
+                {
+                    using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\" + guid))
+                    {
+                        if (k != null)
+                        {
+                            object mc = k.GetValue("MaxCapacity");
+                            if (mc != null)
+                            {
+                                long mb;
+                                try { mb = Convert.ToInt64(mc, CultureInfo.InvariantCulture); } catch { mb = 0; }
+                                if (mb > 0) maxBytes = mb * 1024L * 1024L;
+                            }
+                            object nk = k.GetValue("NukeOnDelete");
+                            if (nk != null)
+                            {
+                                try { nuke = Convert.ToInt64(nk, CultureInfo.InvariantCulture) != 0; } catch { }
+                            }
+                        }
+                    }
+                }
+                if (nuke) return Lang.S("Корзина для этого диска отключена — файл был бы удалён навсегда.", "The Recycle Bin is disabled for this drive — the file would be deleted permanently.");
+                if (maxBytes <= 0)
+                {
+                    // размер корзины по умолчанию: 10 % первых 40 ГБ и 5 % остального объёма
+                    double gb = di.TotalSize / 1073741824.0;
+                    double maxGb = Math.Min(gb, 40.0) * 0.10 + Math.Max(0.0, gb - 40.0) * 0.05;
+                    maxBytes = (long)(maxGb * 1073741824.0);
+                }
+                long used = 0;
+                var qi = new SHQUERYRBINFO();
+                qi.cbSize = (uint)Marshal.SizeOf(typeof(SHQUERYRBINFO));
+                if (SHQueryRecycleBin(root, ref qi) == 0) used = qi.i64Size;
+                if (size + used > maxBytes)
+                    return Lang.S("Файл не поместится в корзину (она почти заполнена или мала для него) — безвозвратно удалите его в проводнике, если он точно не нужен.",
+                                  "The file will not fit in the Recycle Bin (it is almost full or too small for it) — delete the file permanently in Explorer if you are sure it is not needed.");
+                return "";
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("duplicates recycle limit", ex);
+                return Lang.S("Не удалось проверить корзину — файл не тронут.", "Could not check the Recycle Bin — the file was not touched.");
+            }
+        }
+
         /// <summary>Переместить лишнюю копию в корзину и убрать её из результатов. Пустая строка — успех.</summary>
         public static string Recycle(string path)
         {
             if (string.IsNullOrEmpty(path)) return Lang.S("Файл не выбран.", "No file selected.");
             bool known = false;
+            var others = new List<string>();
+            long size = 0;
             lock (Gate)
             {
                 foreach (DupGroup g in Groups)
-                    foreach (string f in g.Files) if (string.Equals(f, path, StringComparison.OrdinalIgnoreCase)) { known = true; break; }
+                    foreach (string f in g.Files)
+                        if (string.Equals(f, path, StringComparison.OrdinalIgnoreCase))
+                        {
+                            known = true;
+                            size = g.Size;
+                            foreach (string o in g.Files) if (!string.Equals(o, path, StringComparison.OrdinalIgnoreCase)) others.Add(o);
+                            break;
+                        }
             }
             if (!known) return Lang.S("Этот файл уже не в списке дубликатов — обновите поиск.", "This file is no longer in the duplicate list — run the search again.");
             if (!File.Exists(path)) return Lang.S("Файл уже удалён или перемещён.", "The file has already been deleted or moved.");
+            // оригинал (другая копия) должен быть на месте: иначе это была бы последняя копия файла
+            bool backup = false;
+            foreach (string o in others)
+            {
+                try
+                {
+                    var fi = new FileInfo(o);
+                    if (fi.Exists && fi.Length == size) { backup = true; break; }
+                }
+                catch { }
+            }
+            if (!backup) return Lang.S("Оригинал не найден (другая копия удалена или изменена) — этот файл не удаляю.", "The original was not found (the other copy was deleted or changed) — this file will not be removed.");
+            string limitErr = RecycleLimitError(path, size);
+            if (limitErr.Length > 0) return limitErr;
             try
             {
                 var op = new SHFILEOPSTRUCT();

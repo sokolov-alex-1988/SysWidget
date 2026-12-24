@@ -230,7 +230,9 @@ namespace SysWidget
             }
             if (_nwMode == 4 || _nwMode == 5) { if (!_njPaused) NetLogRefresh(); }
             else if (_nwMode == 7) { if (++_nvTick % 5 == 0) NetDevicesRefresh(); }
-            else if (_nwMode == 9) { if (_nwfTick++ % 10 == 0) NetWifiRefresh(); }
+            // периодическое обновление Wi-Fi — пассивное (без активного сканирования): активный WlanScan каждые 10 с
+            // поднимал пинг текущего соединения, теперь он только по кнопке «Найти сети заново» и при открытии экрана
+            else if (_nwMode == 9) { if (_nwfTick++ % 10 == 0) NetWifiRefresh(false); }
             else if (_nwMode == 10) { if (!_nbkLoaded) NetBlockRefresh(); }
         }
 
@@ -239,7 +241,7 @@ namespace SysWidget
         {
             if (_nwMode == 6) { if (_naRows.Count > 0) NetAdaptersShow(); NetTick(); }
             else if (_nwMode == 7) NetDevicesRefresh();
-            else if (_nwMode == 9) { NetWifiShow(); _nwfTick = 0; NetWifiRefresh(); }
+            else if (_nwMode == 9) { NetWifiShow(); _nwfTick = 0; NetWifiRefresh(true); }
             else if (_nwMode == 10) NetBlockRefresh();
         }
 

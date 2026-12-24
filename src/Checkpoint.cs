@@ -89,8 +89,9 @@ namespace SysWidget
                 + r.MemLimitMB.ToString("0.##", Inv) + "|" + r.Action.ToString(Inv);
         }
 
-        static List<CpItem> Collect()
+        static List<CpItem> Collect(out HashSet<string> partial)
         {
+            partial = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var list = new List<CpItem>();
             // службы
             try
@@ -98,16 +99,17 @@ namespace SysWidget
                 foreach (SvcRow s in new SvcCollector().Sample())
                     list.Add(new CpItem { Type = "svc", Key = s.Name, Name = s.Display, Value = s.StartMode, Extra = s.Delayed ? "1" : "0" });
             }
-            catch (Exception ex) { ErrorLog.Write("checkpoint services", ex); }
+            catch (Exception ex) { ErrorLog.Write("checkpoint services", ex); partial.Add("svc"); }
 
             // автозагрузка
             try
             {
+                bool loaded = true;
                 if (Autostart.Items == null || Autostart.Items.Count == 0)
                 {
                     var ev = new ManualResetEvent(false);
                     Autostart.Run(delegate { try { ev.Set(); } catch { } });
-                    ev.WaitOne(8000);
+                    loaded = ev.WaitOne(8000);
                 }
                 List<StartupItem> auto = Autostart.Items;
                 if (auto != null)
@@ -117,8 +119,9 @@ namespace SysWidget
                             Type = "auto", Key = it.Kind + "|" + it.RegName + "|" + it.Ref, Name = it.Name,
                             Value = it.Enabled ? "1" : "0", Extra = it.Kind + "|" + it.RegName + "|" + it.Ref + "|" + it.Name
                         });
+                if (!loaded || auto == null) partial.Add("auto");
             }
-            catch (Exception ex) { ErrorLog.Write("checkpoint autostart", ex); }
+            catch (Exception ex) { ErrorLog.Write("checkpoint autostart", ex); partial.Add("auto"); }
 
             // задачи
             try
@@ -126,7 +129,7 @@ namespace SysWidget
                 foreach (SchedRow t in new SchedCollector().Sample())
                     list.Add(new CpItem { Type = "task", Key = t.Path, Name = t.Name, Value = t.Enabled ? "1" : "0" });
             }
-            catch (Exception ex) { ErrorLog.Write("checkpoint tasks", ex); }
+            catch (Exception ex) { ErrorLog.Write("checkpoint tasks", ex); partial.Add("task"); }
 
             // правила процессов
             try
@@ -208,10 +211,13 @@ namespace SysWidget
 
         public static CheckpointInfo Take(string name, bool auto)
         {
-            List<CpItem> items = Collect();
+            HashSet<string> partial;
+            List<CpItem> items = Collect(out partial);
             DateTime now = DateTime.Now;
             var sb = new StringBuilder();
             sb.Append("CP1\t").Append(now.Ticks.ToString(Inv)).Append('\t').Append(auto ? "1" : "0").Append('\t').Append(Clean(name)).Append('\n');
+            // категории, которые не удалось прочитать целиком: по такому снимку откат их не трогает
+            foreach (string pt in partial) sb.Append("P\t").Append(Clean(pt)).Append('\n');
             foreach (CpItem it in items)
                 sb.Append("T\t").Append(Clean(it.Type)).Append('\t').Append(Clean(it.Key)).Append('\t').Append(Clean(it.Name)).Append('\t')
                   .Append(Clean(it.Value)).Append('\t').Append(Clean(it.Extra)).Append('\n');
@@ -251,6 +257,23 @@ namespace SysWidget
                 }
             }
             catch (Exception ex) { ErrorLog.Write("checkpoint load", ex); }
+            return res;
+        }
+
+        /// <summary>Категории, неполные в снимке (строки «P»): такие не восстанавливаем, чтобы не отключить лишнего.</summary>
+        static HashSet<string> LoadPartial(CheckpointInfo info)
+        {
+            var res = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (info == null) return res;
+            try
+            {
+                foreach (string line in File.ReadAllLines(info.File, Encoding.UTF8))
+                {
+                    string[] f = line.Split('\t');
+                    if (f.Length >= 2 && f[0] == "P") res.Add(f[1]);
+                }
+            }
+            catch (Exception ex) { ErrorLog.Write("checkpoint partial", ex); }
             return res;
         }
 
@@ -304,7 +327,8 @@ namespace SysWidget
 
         public static List<CpDiff> DiffWithNow(CheckpointInfo info)
         {
-            return Diff(Load(info), Collect());
+            HashSet<string> partial;
+            return Diff(Load(info), Collect(out partial));
         }
 
         static StartupItem FindAuto(string kindText, string regName, string reference, string name)
@@ -356,11 +380,15 @@ namespace SysWidget
             List<CpItem> cp = Load(info);
             var cpMap = new Dictionary<string, CpItem>(StringComparer.OrdinalIgnoreCase);
             foreach (CpItem it in cp) cpMap[it.Type + "|" + it.Key] = it;
+            HashSet<string> partial = LoadPartial(info);
 
             foreach (CpDiff d in selected)
             {
                 try
                 {
+                    // снимок категории неполный (например, планировщик не ответил): откат её не трогает,
+                    // иначе «Откатить всё» отключило бы все задачи и автозагрузку, которых просто нет в снимке
+                    if (partial.Contains(d.Type)) { LastSkipped++; continue; }
                     CpItem was;
                     cpMap.TryGetValue(d.Type + "|" + d.Key, out was);
                     if (d.Type == "svc" && d.Change == 3 && was != null)

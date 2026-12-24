@@ -61,7 +61,7 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
   columns.txt          вид карточки, настройки, пороги, размер и место окон,
                        запомненные ширины столбцов таблиц
   history.txt, loadhist.txt, diskhist.txt
-                       история нагрузки (сутки по минутам, число замеров и
+                       история нагрузки (двое суток по минутам, число замеров и
                        топ-процессы для «Хронографа»; 30 суток по часам;
                        свободное место дисков для прогноза)
   alertlog.txt, actionlog.txt   журнал тревог и ваших действий
@@ -75,6 +75,7 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
   error.log            появляется, только если что-то пошло не так
   incidents.txt        история разобранных инцидентов
   autopilot.txt        правила вкладки «Правила» и активный профиль
+  gameprofile.txt      что изменил профиль «Игра» (для отката после сбоя; удаляется после выхода)
   changes.txt          журнал обратимых изменений (для отката)
   digest.txt, digest.json   еженедельный дайджест здоровья
   palette.txt          история запросов командной палитры Ctrl+K

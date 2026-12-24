@@ -11,6 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace SysWidget
 {
@@ -47,6 +48,11 @@ namespace SysWidget
         readonly TextBlock _title;
         readonly StackPanel _list;
         readonly StackPanel _head;
+        // Строки списка пересоздаются при каждом обновлении замера (раз в 1,5 с),
+        // поэтому наведение считаем по координатам курсора, а не храним в самих строках:
+        // иначе подсветка терялась при перестройке и отставала от указателя.
+        readonly List<Border> _rowBorders = new List<Border>();
+        int _hoverRow = -1;
         /// <summary>Физический номер диска, которому принадлежит плашка (Kind.Disk); −1 — не задан.</summary>
         public int DiskIndex = -1;
 
@@ -91,7 +97,10 @@ namespace SysWidget
             _title.Margin = new Thickness(0, 0, 0, 4);
 
             _list = new StackPanel();
+            _list.Background = Brushes.Transparent;     // ловим мышь и в промежутках между строками
             Grid.SetIsSharedSizeScope(_list, true);     // столбцы чисел одной ширины у всех строк
+            _list.MouseMove += delegate(object s, MouseEventArgs e) { PaintHover(HitRow(e.GetPosition(_list))); };
+            _list.MouseLeave += delegate { PaintHover(-1); };
 
             // шапка: сводка по метрике и график (бывшая подсказка при наведении)
             _head = new StackPanel();
@@ -133,6 +142,44 @@ namespace SysWidget
             Render();
         }
 
+        /// <summary>После перестройки строк вернуть подсветку на строку под курсором, даже если мышь не двигалась.</summary>
+        void ScheduleHoverRefresh()
+        {
+            try
+            {
+                _list.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (Action)delegate
+                {
+                    Point p = Mouse.GetPosition(_list);
+                    bool inside = p.X >= 0 && p.Y >= 0 && p.X < _list.ActualWidth && p.Y < _list.ActualHeight;
+                    PaintHover(inside ? HitRow(p) : -1);
+                });
+            }
+            catch { }
+        }
+
+        int HitRow(Point p)
+        {
+            for (int i = 0; i < _rowBorders.Count; i++)
+            {
+                Border b = _rowBorders[i];
+                if (b.ActualHeight <= 0) continue;
+                Point tl = b.TranslatePoint(new Point(0, 0), _list);
+                if (p.Y >= tl.Y && p.Y < tl.Y + b.ActualHeight && p.X >= tl.X && p.X < tl.X + b.ActualWidth) return i;
+            }
+            return -1;
+        }
+
+        void PaintHover(int idx)
+        {
+            if (idx < 0 || idx >= _rowBorders.Count) idx = -1;
+            _hoverRow = idx;
+            for (int i = 0; i < _rowBorders.Count; i++)
+            {
+                Brush bg = i == idx ? _hover : Brushes.Transparent;
+                if (!ReferenceEquals(_rowBorders[i].Background, bg)) _rowBorders[i].Background = bg;
+            }
+        }
+
         void Render()
         {
             bool cpu = _kind == Kind.Cpu;
@@ -148,6 +195,9 @@ namespace SysWidget
                                         : net ? Theme.NetColor : Theme.RamColor);
 
             _list.Children.Clear();
+            _rowBorders.Clear();
+            _hoverRow = -1;
+            ScheduleHoverRefresh();
 
             // периферия: плашка устройства не зависит от замера процессов
             if (_kind == Kind.Periph)
@@ -237,7 +287,12 @@ namespace SysWidget
             else rows.Sort(delegate(ProcessInfo a, ProcessInfo b) { return b.RamMb.CompareTo(a.RamMb); });
 
             int n = Math.Min(RowCount, rows.Count);
-            for (int i = 0; i < n; i++) _list.Children.Add(MakeRow(rows[i], cpu));
+            for (int i = 0; i < n; i++)
+            {
+                Border row = MakeRow(rows[i], cpu);
+                _list.Children.Add(row);
+                _rowBorders.Add(row);
+            }
             if (disk && n == 0)
                 _list.Children.Add(Text(Lang.S("Сейчас процессы почти не обращаются к диску", "No process is using the disk right now"),
                                         Theme.TextMid, false));
@@ -397,8 +452,6 @@ namespace SysWidget
             row.CornerRadius = new CornerRadius(4);
             row.Padding = new Thickness(3, 2, 3, 2);
             row.Child = grid;
-            row.MouseEnter += delegate { row.Background = _hover; };
-            row.MouseLeave += delegate { row.Background = Brushes.Transparent; };
             return row;
         }
 

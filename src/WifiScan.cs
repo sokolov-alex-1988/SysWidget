@@ -123,7 +123,7 @@ namespace SysWidget
                             int cap = Marshal.ReadInt16(e, 88) & 0xFFFF;
                             r.FreqMHz = Marshal.ReadInt32(e, 92) / 1000;
                             r.Channel = ChannelOf(r.FreqMHz);
-                            r.Band = r.FreqMHz >= 5925 ? "6 " + Lang.S("ГГц", "GHz") : r.FreqMHz >= 4900 ? "5 " + Lang.S("ГГц", "GHz") : "2,4 " + Lang.S("ГГц", "GHz");
+                            r.Band = r.FreqMHz >= 5955 ? "6 " + Lang.S("ГГц", "GHz") : r.FreqMHz >= 4900 ? "5 " + Lang.S("ГГц", "GHz") : "2,4 " + Lang.S("ГГц", "GHz");
                             r.Std = PhyName(phy);
                             int ieOff = Marshal.ReadInt32(e, 352), ieSize = Marshal.ReadInt32(e, 356);
                             byte[] ies = null;
@@ -159,8 +159,9 @@ namespace SysWidget
         {
             if (mhz == 2484) return 14;
             if (mhz >= 2412 && mhz <= 2472) return (mhz - 2407) / 5;
-            if (mhz >= 5925) return (mhz - 5950) / 5;
-            if (mhz >= 4900) return (mhz - 5000) / 5;
+            if (mhz >= 5955 && mhz <= 7115) return (mhz - 5950) / 5;      // 6 ГГц: канал 1 = 5955 МГц, шаг 5 МГц
+            if (mhz >= 5000 && mhz <= 5925) return (mhz - 5000) / 5;      // 5 ГГц: каналы 32–185
+            if (mhz >= 4910 && mhz < 5000) return (mhz - 4000) / 5;       // 5 ГГц: каналы 182–196
             return 0;
         }
 
@@ -263,7 +264,10 @@ namespace SysWidget
         /// <summary>Наименее занятый из обычных каналов диапазона (2,4 ГГц: 1, 6, 11; 5 ГГц: 36–48 и 149–161) и сколько сетей на нём.</summary>
         public static int BestChannel(List<WifiRow> rows, string band, out int crowd)
         {
-            int[] cands = band.StartsWith("2") ? new[] { 1, 6, 11 } : band.StartsWith("5") ? new[] { 36, 40, 44, 48, 149, 153, 157, 161 } : new int[0];
+            // для 6 ГГц — предпочтительные каналы 20 МГц (PSC): 5, 21, 37, 53, 69, 85, 101, 117, 133, 149, 165, 181, 197, 213, 229
+            int[] cands = band.StartsWith("2") ? new[] { 1, 6, 11 }
+                : band.StartsWith("5") ? new[] { 36, 40, 44, 48, 149, 153, 157, 161 }
+                : new[] { 5, 21, 37, 53, 69, 85, 101, 117, 133, 149, 165, 181, 197, 213, 229 };
             int best = 0; crowd = 0;
             foreach (int c in cands)
             {

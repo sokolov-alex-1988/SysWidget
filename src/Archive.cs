@@ -34,6 +34,7 @@ namespace SysWidget
         static HourRec _cur;
         static double[] _sum = new double[HourRec.Series];
         static DateTime _saved = DateTime.MinValue;
+        static bool _loadFailed;                     // файл не прочитался — не перезаписываем его пустым
 
         static string FilePath { get { return AppPaths.File_("loadhist.txt"); } }
 
@@ -65,7 +66,7 @@ namespace SysWidget
                     if (ok) _done.Add(r);
                 }
             }
-            catch (Exception ex) { ErrorLog.Write("load archive read", ex); }
+            catch (Exception ex) { _loadFailed = true; ErrorLog.Write("load archive read", ex); }
         }
 
         /// <summary>Добавить замер (раз в секунду из Widget).</summary>
@@ -113,6 +114,7 @@ namespace SysWidget
         /// <summary>Записать файл (вызывать под замком); текущий час при записи не включается — он дописывается при смене часа.</summary>
         static void Persist()
         {
+            if (_loadFailed) { ErrorLog.Write("load archive save", "пропущено: прежний файл не прочитался, перезапись затёрла бы историю"); return; }
             try
             {
                 var sb = new StringBuilder();

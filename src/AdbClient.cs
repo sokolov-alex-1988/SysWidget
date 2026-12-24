@@ -209,6 +209,12 @@ namespace SysWidget
             return Run("-s " + Quote(serial) + " shell " + command, DefaultTimeout, out code);
         }
 
+        /// <summary>Выполнить shell-команду с ограничением времени (чтобы отключённое устройство не вешало вкладку).</summary>
+        public static string Shell(string serial, string command, int timeoutMs, out int code)
+        {
+            return Run("-s " + Quote(serial) + " shell " + command, timeoutMs, out code);
+        }
+
         /// <summary>Дополнить адрес портом 5555, если его нет.</summary>
         public static string Normalize(string hostPort)
         {

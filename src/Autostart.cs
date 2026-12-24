@@ -257,9 +257,11 @@ namespace SysWidget
                     it.RegName = file;
                     it.Kind = kind;
                     it.Source = source;
-                    string target = f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? Utils.LnkTarget(f) : f;
-                    it.Command = target.Length > 0 ? target : f;
+                    string target = f, args = "";
+                    if (f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) Utils.LnkInfo(f, out target, out args);
+                    if (target.Length == 0) target = f;
                     it.Exe = target;
+                    it.Command = args.Length > 0 ? "\"" + target + "\" " + args : target;
                     it.Approval = "StartupFolder";
                     it.Enabled = IsEnabled("StartupFolder", file);
                     list.Add(it);

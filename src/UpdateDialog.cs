@@ -207,7 +207,7 @@ namespace SysWidget
                             + (pct >= 0 ? pct + "%" : (got / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + Lang.S(" МБ", " MB"));
                         try { win.Dispatcher.BeginInvoke((Action)delegate { if (!busy) return; status.Text = txt; }); } catch { }
                     });
-                    if (err.Length == 0) err = AppUpdater.StartInstall(zipPath, target, shortcut, waitPid);
+                    if (err.Length == 0) err = AppUpdater.StartInstall(zipPath, target, shortcut, waitPid, rel.Sha256);
                     try
                     {
                         win.Dispatcher.BeginInvoke((Action)delegate

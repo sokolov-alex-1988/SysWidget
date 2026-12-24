@@ -67,8 +67,8 @@ namespace SysWidget
             if (string.IsNullOrEmpty(path)) return false;
             string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
             if (win.Length == 0) return false;
-            try { return Path.GetFullPath(path).StartsWith(win, StringComparison.OrdinalIgnoreCase); }
-            catch { return path.StartsWith(win, StringComparison.OrdinalIgnoreCase); }
+            try { return Utils.PathWithin(Path.GetFullPath(path), win); }
+            catch { return Utils.PathWithin(path, win); }
         }
 
         static string ClsidFile(string clsid)
