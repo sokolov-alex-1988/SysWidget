@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -220,10 +221,7 @@ namespace SysWidget
             if (!Regex.IsMatch(id ?? "", @"^[A-Za-z0-9._+\-]+$")) return;   // id идёт в командную строку
             try
             {
-                var psi = new ProcessStartInfo("cmd.exe",
-                    "/c \"winget upgrade --id " + id + " --accept-source-agreements --accept-package-agreements & pause\"");
-                psi.UseShellExecute = true;
-                Process.Start(psi);
+                StartWingetWindow("upgrade --id " + id + " --accept-source-agreements --accept-package-agreements");
             }
             catch (Exception ex) { ErrorLog.Write("upgrade app", ex); }
         }
@@ -233,12 +231,43 @@ namespace SysWidget
         {
             try
             {
-                var psi = new ProcessStartInfo("cmd.exe",
-                    "/c \"winget upgrade --all --include-unknown --accept-source-agreements --accept-package-agreements & pause\"");
-                psi.UseShellExecute = true;
-                Process.Start(psi);
+                StartWingetWindow("upgrade --all --include-unknown --accept-source-agreements --accept-package-agreements");
             }
             catch (Exception ex) { ErrorLog.Write("upgrade all", ex); }
+        }
+
+        /// <summary>
+        /// Видимое окно winget в паузе (чтобы прочитать итог). Если виджет работает в режиме администратора,
+        /// дочерний winget тоже был бы повышенным — а MSI-пакеты, установленные в пользовательской области
+        /// (например, GitHub CLI, GitLab CLI), из повышенного контекста не обновляются: «Запрошенная операция
+        /// не разрешена из контекста администратора для пакетов, установленных в пользовательской области».
+        /// Поэтому в режиме администратора команда пишется в .cmd-файл и открывается через проводник
+        /// (explorer.exe) — он запускает её с обычным токеном пользователя (проверено 26.12.2026:
+        /// explorer.exe даёт admin=False, Shell.Application — admin=True, не подходит). Пакеты для всей
+        /// машины winget сам поставит с запросом UAC. Не вышло через проводник — обычный запуск, как раньше.
+        /// </summary>
+        static void StartWingetWindow(string wingetArgs)
+        {
+            if (AdminMode.IsElevated && StartViaExplorer(wingetArgs)) return;
+            var psi = new ProcessStartInfo("cmd.exe",
+                "/c \"winget " + wingetArgs + " & pause\"");
+            psi.UseShellExecute = true;
+            Process.Start(psi);
+        }
+
+        /// <summary>Открыть окно winget с обычными правами: .cmd в папке данных → explorer.exe.</summary>
+        static bool StartViaExplorer(string wingetArgs)
+        {
+            try
+            {
+                string file = AppPaths.File_("winget-update.cmd");
+                File.WriteAllText(file, "@echo off\r\nwinget " + wingetArgs + "\r\npause\r\n", Encoding.Default);
+                var psi = new ProcessStartInfo("explorer.exe", "\"" + file + "\"");
+                psi.UseShellExecute = true;
+                Process.Start(psi);
+                return true;
+            }
+            catch (Exception ex) { ErrorLog.Write("winget via explorer", ex); return false; }
         }
 
         /// <summary>Итог установки обновлений Windows.</summary>

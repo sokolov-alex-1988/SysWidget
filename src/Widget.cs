@@ -252,7 +252,7 @@ namespace SysWidget
         readonly int[] _order = { 0, 1, 2, 3, 4 };
         bool _trayAnim = true;
         double _userScale = 1.0;
-        const double MinUserScale = 0.9;
+        const double MinUserScale = 0.6;
         const double MaxUserScale = 1.25;
 
         // Высота шкалы: заполнение 100 % = 16 DIP. Строка с текстом 14 px

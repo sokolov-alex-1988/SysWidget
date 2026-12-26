@@ -126,10 +126,14 @@ namespace SysWidget
             bool hasLnk = false;
             try { hasLnk = File.Exists(Path.Combine(dchk, "SysWidget.lnk")); } catch { }
             var chk = new CheckBox();
-            chk.Content = Lang.S("Добавить ярлык на рабочий стол", "Add a desktop shortcut");
+            // ярлык уже есть — обновляем его на выбранную папку установки, иначе после обновления в другую папку
+            // (портативная копия) на рабочем столе остался бы ярлык на старую копию; снять галочку можно вручную
+            chk.Content = hasLnk
+                ? Lang.S("Обновить ярлык на рабочем столе", "Update the desktop shortcut")
+                : Lang.S("Добавить ярлык на рабочий стол", "Add a desktop shortcut");
             chk.Foreground = Theme.B(Theme.TextHi);
             chk.FontSize = Theme.Fs(10.5);
-            chk.IsChecked = !hasLnk;
+            chk.IsChecked = true;
             chk.Margin = new Thickness(0, 2, 0, 10);
             body.Children.Add(chk);
 

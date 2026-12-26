@@ -371,7 +371,7 @@ namespace SysWidget
             return i >= 0 && i < _order.Length ? _order[i] : -1;
         }
 
-        /// <summary>Масштаб карточки: 0.9, 1.0, 1.1, 1.25.</summary>
+        /// <summary>Масштаб карточки: чипы 0.9, 1.0, 1.1, 1.25 в настройках или потянуть за уголок карточки (шаг 0.01).</summary>
         public void SetUserScale(double s)
         {
             if (s < MinUserScale - 0.001 || s > MaxUserScale + 0.001) return;

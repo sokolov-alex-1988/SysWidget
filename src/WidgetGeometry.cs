@@ -381,5 +381,93 @@ namespace SysWidget
             for (int i = 0; i < bs.Length; i++)
                 if (bs[i] != null && Math.Abs(bs[i].Height - h) > 0.05) bs[i].Height = h;
         }
+
+        // ------------------------------------------------------------ размер за уголок
+
+        Border _grip;
+        WpfPath _gripLines;
+        bool _gripDrag;
+        System.Drawing.Point _gripFrom;          // физические пиксели, как у перетаскивания карточки
+        double _gripScale0, _gripW0;
+
+        /// <summary>
+        /// Уголок в правом нижнем углу карточки: потянуть мышью — карточка плавно
+        /// масштабируется от 60 % до 125 % (чипы «Масштаб» в настройках — 90–125 %).
+        /// Масштаб применяется на отпускании и сохраняется в state.json; размер окна
+        /// при SizeToContent пересчитывает WPF по LayoutTransform, текст остаётся резким.
+        /// </summary>
+        void BuildResizeGrip(Grid host)
+        {
+            _grip = new Border();
+            _grip.Width = 10;
+            _grip.Height = 10;
+            _grip.HorizontalAlignment = HorizontalAlignment.Right;
+            _grip.VerticalAlignment = VerticalAlignment.Bottom;
+            _grip.Background = Brushes.Transparent;
+            _grip.Cursor = Cursors.SizeNWSE;
+
+            // засечки — только в самом уголке: у кнопки-шестерёнки там пустое поле рамки, значок не задет
+            _gripLines = new WpfPath();
+            _gripLines.Data = Geometry.Parse("M 8,4.5 L 4.5,8 M 8,6.5 L 6.5,8");
+            _gripLines.Stroke = _brDim;
+            _gripLines.StrokeThickness = 1.1;
+            _gripLines.StrokeStartLineCap = PenLineCap.Round;
+            _gripLines.StrokeEndLineCap = PenLineCap.Round;
+            _gripLines.Opacity = 0.75;
+            _gripLines.IsHitTestVisible = false;
+            _grip.Child = _gripLines;
+
+            _grip.MouseEnter += delegate { _gripLines.Stroke = _brGroupHover; _gripLines.Opacity = 1; };
+            _grip.MouseLeave += delegate
+            {
+                if (_gripDrag) return;
+                _gripLines.Stroke = _brDim;
+                _gripLines.Opacity = 0.75;
+            };
+
+            _grip.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e)
+            {
+                Native.RECT r;
+                if (!GetRect(out r) || r.Width <= 8) return;
+                _gripDrag = true;
+                _gripFrom = System.Windows.Forms.Cursor.Position;
+                _gripScale0 = _scale;
+                _gripW0 = r.Width;
+                try { _grip.CaptureMouse(); } catch { }
+                e.Handled = true;      // не начинать перетаскивание карточки
+            };
+            _grip.MouseMove += delegate
+            {
+                if (!_gripDrag) return;
+                var p = System.Windows.Forms.Cursor.Position;
+                double s = _gripScale0 * (_gripW0 + (p.X - _gripFrom.X)) / _gripW0;
+                if (s < MinUserScale) s = MinUserScale;
+                if (s > MaxUserScale) s = MaxUserScale;
+                SetScale(Math.Round(s, 2));     // шаг 1 % — как хранится в state.json
+            };
+            _grip.MouseLeftButtonUp += delegate { EndGripDrag(); };
+            _grip.LostMouseCapture += delegate { EndGripDrag(); };
+            host.Children.Add(_grip);
+        }
+
+        void EndGripDrag()
+        {
+            if (!_gripDrag) return;
+            _gripDrag = false;
+            try { _grip.ReleaseMouseCapture(); } catch { }
+            _gripLines.Stroke = _grip.IsMouseOver ? _brGroupHover : _brDim;
+            _gripLines.Opacity = _grip.IsMouseOver ? 1 : 0.75;
+
+            double s = Math.Round(_scale, 2);
+            if (Math.Abs(s - _userScale) < 0.004)
+            {
+                // масштаб не изменился — только досаживаем (например, карточка на панели задач)
+                SetScale(_userScale);
+                FitTaskbar();
+                Settle();
+                return;
+            }
+            SetUserScale(s);       // применит масштаб, пересчитает посадку и сохранит state.json
+        }
     }
 }

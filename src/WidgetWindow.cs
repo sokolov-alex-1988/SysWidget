@@ -46,7 +46,6 @@ namespace SysWidget
 
             _card = (Border)XamlReader.Parse(ThemedXaml());
             _scaleXf = new ScaleTransform(1, 1);
-            _card.LayoutTransform = _scaleXf;
 
             _root = (StackPanel)_card.FindName("root");
 
@@ -96,7 +95,13 @@ namespace SysWidget
             _win.WindowStartupLocation = WindowStartupLocation.Manual;
             _win.Topmost = true;
             _win.Opacity = 0;          // покажемся только когда встанем на место
-            _win.Content = _card;
+            // карточка + уголок изменения размера поверх неё (правый нижний угол);
+            // масштаб вешаем на общий слой — уголок уменьшается вместе с карточкой
+            var host = new Grid();
+            host.LayoutTransform = _scaleXf;
+            host.Children.Add(_card);
+            BuildResizeGrip(host);
+            _win.Content = host;
 
             LoadState();
             ApplyLayout();

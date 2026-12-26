@@ -1,5 +1,19 @@
 # Changelog / История изменений
 
+## 1.1.2 — 2026-12-26
+
+Обновление программ из режима администратора, размер карточки за уголок, ярлык при самообновлении.
+
+**RU**
+- **Обновление программ через виджет в режиме администратора**: окно winget теперь открывается с обычными правами пользователя (через проводник, `explorer.exe`), поэтому MSI-пакеты, установленные в пользовательской области (GitHub CLI и подобные), больше не падают с ошибкой «Запрошенная операция не разрешена из контекста администратора для пакетов, установленных в пользовательской области». Пакеты для всей машины winget по-прежнему ставит сам с запросом UAC.
+- **Самообновление и ярлык на рабочем столе**: если ярлык уже есть, окно обновления по умолчанию перенацеливает его на выбранную папку установки (раньше после установки в другую папку ярлык оставался на старой копии).
+- **Размер карточки за уголок**: в правом нижнем углу карточки появилась ручка — потяните за неё, и карточка плавно масштабируется (60–125 %, шаг 1 %); масштаб сохраняется в `state.json`. Ручка масштабируется вместе с карточкой и не перекрывает кнопку настроек. Чипы «Масштаб» в настройках по-прежнему 90–125 %.
+
+**EN**
+- **Updating apps from the widget in administrator mode**: the winget window now opens with the standard user token (through Explorer, `explorer.exe`), so MSI packages installed per-user (GitHub CLI and the like) no longer fail with “The requested operation is not allowed from an elevated context for per-user packages”. Machine-wide packages are still installed by winget itself with a UAC prompt.
+- **Self-update and the desktop shortcut**: when the shortcut already exists, the update dialog now re-points it to the chosen install folder by default (previously, installing to another folder left the shortcut on the old copy).
+- **Card resize by the corner**: a grip in the bottom-right corner of the card smoothly scales it (60–125%, 1% steps); the scale is saved to `state.json`. The grip scales with the card and does not overlap the settings button. The “Scale” chips in Settings remain 90–125%.
+
 ## 1.1.1 — 2026-12-24
 
 Исправления и проверки после 1.1.0.

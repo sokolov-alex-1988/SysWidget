@@ -25,7 +25,7 @@ The script downloads the latest release, verifies its SHA-256, unpacks to `%LOCA
 
 ### Manually / portable
 
-1. Download `SysWidget-1.1.1-portable.zip` from Releases.
+1. Download `SysWidget-1.1.2-portable.zip` from Releases.
 2. Unpack into any writable folder (not `Program Files`).
 3. Run `SysWidget.exe`. If SmartScreen appears, choose “More info” → “Run anyway” (the file is not code-signed).
 4. To keep settings next to the exe (USB stick), create an empty `portable.flag` file beside it.
@@ -49,6 +49,7 @@ By default `%LOCALAPPDATA%\SysWidget`; in portable mode — next to the exe. Set
 ## The card
 
 - Shows RAM, CPU, each disk, GPU, network and peripheral charge.
+- Drag the bottom-right corner to resize the card (60–125%); the scale is remembered. The Scale chips in Settings are 90–125%.
 - Any row can be hidden in Settings → Look (or through the card menu).
 - Click a row to see the top processes loading the system; end a process only after confirmation.
 - The tray icon shows alerts; the right-click menu has Show/Hide, Free memory, Alerts, Peripherals, Always on top, Run at sign-in, Monitoring window, Settings, Exit.
