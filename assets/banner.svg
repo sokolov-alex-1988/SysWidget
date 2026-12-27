@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-label="SysWidget — Windows monitoring, tuning and diagnostics">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#07100d"/>
+      <stop offset="0.55" stop-color="#0a1511"/>
+      <stop offset="1" stop-color="#10201a"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#49e38a"/>
+      <stop offset="1" stop-color="#1fa86a"/>
+    </linearGradient>
+    <pattern id="grid" width="36" height="36" patternUnits="userSpaceOnUse">
+      <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#1a3229" stroke-width="1" opacity="0.45"/>
+    </pattern>
+    <radialGradient id="glow" cx="0.82" cy="0.35" r="0.55">
+      <stop offset="0" stop-color="#1f9f63" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#1f9f63" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1200" height="340" rx="24" fill="url(#bg)"/>
+  <rect width="1200" height="340" rx="24" fill="url(#grid)"/>
+  <rect width="1200" height="340" rx="24" fill="url(#glow)"/>
+  <rect x="1" y="1" width="1198" height="338" rx="23" fill="none" stroke="#24473a" stroke-width="2"/>
+
+  <!-- Left: title and pitch -->
+  <rect x="64" y="56" width="228" height="34" rx="17" fill="#10291f" stroke="#2c6f50"/>
+  <circle cx="84" cy="73" r="5" fill="#49e38a"/>
+  <text x="98" y="78" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700" letter-spacing="2" fill="#8ff0b8">OPEN SOURCE · GPLv3</text>
+
+  <text x="62" y="166" font-family="Consolas, 'Courier New', monospace" font-size="82" font-weight="700" fill="#f2fff8">Sys<tspan fill="#49e38a">Widget</tspan></text>
+  <text x="66" y="210" font-family="Segoe UI, Arial, sans-serif" font-size="25" fill="#b7cfc3">Windows monitoring, tuning &amp; diagnostics — in one light card</text>
+
+  <g font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="600" fill="#c9e8d8">
+    <rect x="66" y="240" width="104" height="34" rx="17" fill="#0f241c" stroke="#285c46"/>
+    <text x="118" y="262" text-anchor="middle">no install</text>
+    <rect x="180" y="240" width="114" height="34" rx="17" fill="#0f241c" stroke="#285c46"/>
+    <text x="237" y="262" text-anchor="middle">no drivers</text>
+    <rect x="304" y="240" width="124" height="34" rx="17" fill="#0f241c" stroke="#285c46"/>
+    <text x="366" y="262" text-anchor="middle">no telemetry</text>
+    <rect x="438" y="240" width="178" height="34" rx="17" fill="#0f241c" stroke="#285c46"/>
+    <text x="527" y="262" text-anchor="middle">C# · WPF · .NET 4.8</text>
+  </g>
+
+  <!-- Right: stylised widget card -->
+  <g transform="translate(760, 42)">
+    <rect x="0" y="0" width="376" height="256" rx="16" fill="#0b0d0c" stroke="#315a49" stroke-width="2"/>
+    <rect x="0" y="0" width="376" height="38" rx="16" fill="#101a16"/>
+    <rect x="0" y="22" width="376" height="16" fill="#101a16"/>
+    <text x="18" y="26" font-family="Consolas, 'Courier New', monospace" font-size="14" font-weight="700" letter-spacing="2" fill="#8ff0b8">SYSWIDGET · MONITOR</text>
+    <circle cx="350" cy="19" r="5" fill="#49e38a"/>
+
+    <g font-family="Consolas, 'Courier New', monospace" font-size="15" fill="#d9efe4">
+      <text x="18" y="68" fill="#7fae97">CPU</text>
+      <text x="358" y="68" text-anchor="end" fill="#49e38a">23%</text>
+      <rect x="18" y="78" width="340" height="8" rx="4" fill="#17251f"/>
+      <rect x="18" y="78" width="78" height="8" rx="4" fill="#49e38a"/>
+
+      <text x="18" y="110" fill="#7fae97">RAM</text>
+      <text x="358" y="110" text-anchor="end" fill="#49e38a">6.1 / 16 GB</text>
+      <rect x="18" y="120" width="340" height="8" rx="4" fill="#17251f"/>
+      <rect x="18" y="120" width="130" height="8" rx="4" fill="#49e38a"/>
+
+      <text x="18" y="152" fill="#7fae97">GPU</text>
+      <text x="358" y="152" text-anchor="end" fill="#49e38a">12%</text>
+      <rect x="18" y="162" width="340" height="8" rx="4" fill="#17251f"/>
+      <rect x="18" y="162" width="41" height="8" rx="4" fill="#49e38a"/>
+
+      <text x="18" y="194" fill="#7fae97">DISK C:</text>
+      <text x="358" y="194" text-anchor="end" fill="#49e38a">412 / 512 GB</text>
+      <rect x="18" y="204" width="340" height="8" rx="4" fill="#17251f"/>
+      <rect x="18" y="204" width="274" height="8" rx="4" fill="#49e38a"/>
+
+      <text x="18" y="236" fill="#5f8d77">[ OK ]  everything is under control</text>
+    </g>
+  </g>
+</svg>
