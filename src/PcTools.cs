@@ -149,7 +149,6 @@ namespace SysWidget
             return new string[]
             {
                 Lang.S("Сеть", "Network"),
-                Lang.S("Интернет", "Internet"),
                 Lang.S("Система", "System"),
                 Lang.S("Диски", "Disks"),
                 Lang.S("Память", "Memory"),
@@ -160,11 +159,11 @@ namespace SysWidget
 
         public static List<PcRow> List()
         {
-            string net = Lang.S("Сеть", "Network"), inet = Lang.S("Интернет", "Internet"), sys = Lang.S("Система", "System"),
+            string net = Lang.S("Сеть", "Network"), sys = Lang.S("Система", "System"),
                 dsk = Lang.S("Диски", "Disks"), mem = Lang.S("Память", "Memory"), shell = Lang.S("Окружение", "Shell"),
                 snd = Lang.S("Звук и устройства", "Sound and devices");
             var l = new List<PcRow>();
-            l.Add(F(inet, Lang.S("Сбросить кэш DNS", "Flush the DNS cache"),
+            l.Add(F(net, Lang.S("Сбросить кэш DNS", "Flush the DNS cache"),
                 Lang.S("Очищает сохранённые ответы DNS. Помогает, когда сайт не открывается после смены адреса или DNS.", "Clears saved DNS answers. Helps when a site does not open after an address or DNS change."),
                 "ipconfig /flushdns", true, Lang.S("Безопасно, перезагрузка не нужна.", "Safe, no restart needed."), 0));
             l.Add(F(net, Lang.S("Обновить IP-адрес", "Renew the IP address"),
@@ -179,19 +178,19 @@ namespace SysWidget
             l.Add(F(net, Lang.S("Сбросить кэш ARP", "Clear the ARP cache"),
                 Lang.S("Удаляет сохранённые соответствия IP-адресов и MAC-адресов в локальной сети. Помогает, когда после смены оборудования или адреса компьютер «видит» старый роутер, принтер или другой компьютер.", "Deletes saved IP-to-MAC mappings on the local network. Helps when the PC still sees an old router, printer or another computer after hardware or address changes."),
                 "netsh interface ip delete arpcache", true, Lang.S("Безопасно, перезагрузка не нужна. Кэш заполнится заново сам.", "Safe, no restart needed. The cache refills by itself."), 0));
-            l.Add(F(inet, Lang.S("Сбросить прокси WinHTTP", "Reset the WinHTTP proxy"),
+            l.Add(F(net, Lang.S("Сбросить прокси WinHTTP", "Reset the WinHTTP proxy"),
                 Lang.S("Убирает системный прокси, через который программы Windows выходят в интернет. Помогает, когда после удаления VPN или антивируса интернет есть, а программы не подключаются.", "Removes the system proxy that Windows programs use to reach the internet. Helps when the internet works but programs cannot connect after a VPN or antivirus was removed."),
                 "netsh winhttp reset proxy", true, Lang.S("Браузер не меняется — у него свой прокси. Корпоративный прокси придётся ввести заново.", "The browser is unchanged — it has its own proxy. A corporate proxy must be entered again."), 1));
             l.Add(F(net, Lang.S("Перезапустить сетевой адаптер", "Restart the network adapter"),
                 Lang.S("Кратко отключает и снова включает активные сетевые адаптеры (Ethernet, Wi-Fi). Помогает, когда интернет пропал после сна, VPN или смены настроек и не возвращается.", "Briefly disables and re-enables the active network adapters (Ethernet, Wi-Fi). Helps when the internet is gone after sleep, a VPN or a settings change and does not come back."),
                 "powershell -NoProfile -Command \"$a = Get-NetAdapter -Physical; foreach ($x in $a) { if ($x.Status -eq 'Up') { Restart-NetAdapter -Name $x.Name -Confirm:$false } }\"", true, Lang.S("Сеть пропадёт на 5–10 секунд, соединения оборвутся. Нужны права администратора.", "The network drops for 5–10 seconds, connections break. Administrator rights are needed."), 1));
-            l.Add(F(inet, Lang.S("Сбросить прокси браузеров", "Reset the browser proxy"),
+            l.Add(F(net, Lang.S("Сбросить прокси браузеров", "Reset the browser proxy"),
                 Lang.S("Выключает системный прокси и удаляет адрес прокси-сервера и PAC-файла для браузеров и приложений (настройки пользователя). Помогает, когда после удаления VPN или антивируса браузер пишет «прокси-сервер не отвечает».", "Turns off the system proxy and removes the proxy server and PAC address used by browsers and apps (per-user settings). Helps when the browser says the proxy server is not responding after a VPN or antivirus was removed."),
                 "powershell -NoProfile -Command \"$k='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'; Set-ItemProperty -Path $k -Name ProxyEnable -Value 0 -Type DWord; Remove-ItemProperty -Path $k -Name ProxyServer -ErrorAction SilentlyContinue; Remove-ItemProperty -Path $k -Name AutoConfigURL -ErrorAction SilentlyContinue\"", false, Lang.S("Безопасно. Браузер нужно перезапустить. Если прокси настраивал администратор сети, его придётся включить заново.", "Safe. Restart the browser. If the proxy was set by a network administrator, it must be enabled again."), 0));
-            l.Add(F(inet, Lang.S("Сбросить DNS к автоматическому", "Reset DNS to automatic"),
+            l.Add(F(net, Lang.S("Сбросить DNS к автоматическому", "Reset DNS to automatic"),
                 Lang.S("Возвращает всем сетевым адаптерам автоматическое получение DNS-серверов от роутера или DHCP. Помогает, когда после VPN или смены сети пропал интернет, а сайты не открываются по имени.", "Returns all network adapters to automatic DNS servers from the router or DHCP. Helps when the internet is gone after a VPN or network change and sites do not open by name."),
                 "powershell -NoProfile -Command \"Get-NetAdapter -Physical | ForEach-Object { Set-DnsClientServerAddress -InterfaceIndex $_.ifIndex -ResetServerAddresses -ErrorAction SilentlyContinue }\"", true, Lang.S("Безопасно. Вручную заданные DNS-серверы (например, 1.1.1.1) придётся ввести снова.", "Safe. Manually set DNS servers (for example 1.1.1.1) must be entered again."), 1));
-            l.Add(F(inet, Lang.S("Перезапустить DNS-клиент", "Restart the DNS Client"),
+            l.Add(F(net, Lang.S("Перезапустить DNS-клиент", "Restart the DNS Client"),
                 Lang.S("Перезапускает службу DNS-клиента. Помогает, если сброс кэша DNS не помог и сайты по-прежнему не находятся или открываются по старому адресу.", "Restarts the DNS Client service. Helps when flushing the DNS cache did not help and sites are still not found or open at an old address."),
                 "net stop dnscache & net start dnscache", true, Lang.S("Безопасно, занимает пару секунд; сеть не прерывается.", "Safe, takes a couple of seconds; the network stays up."), 0));
             l.Add(F(net, Lang.S("Сбросить брандмауэр Windows", "Reset Windows Firewall"),

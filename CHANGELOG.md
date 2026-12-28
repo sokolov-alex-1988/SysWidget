@@ -1,5 +1,15 @@
 # Changelog / История изменений
 
+## 2.0.5 — 2026-12-28
+
+**RU**
+- **Самообновление**: создание ярлыка на рабочем столе вынесено в отдельный скрытый процесс с таймаутом 10 с; если `WScript.Shell` или перенаправленный рабочий стол (OneDrive, сетевая папка) зависли, установка продолжается и запускает новую версию, а в окне появляется предупреждение, что ярлык нужно создать вручную.
+- **Исправления**: категории «Сеть» и «Интернет» объединены в одну категорию «Сеть» (11 действий); отдельной кнопки «Интернет» больше нет.
+
+**EN**
+- **Self-update**: desktop shortcut creation is moved to a separate hidden process with a 10-second timeout; if `WScript.Shell` or a redirected desktop folder (OneDrive, network share) hangs, the installation continues and starts the new version, and the window warns that the shortcut must be created manually.
+- **Fixes**: the Network and Internet categories are merged into one “Network” category (11 actions); there is no separate “Internet” button anymore.
+
 ## 2.0.4 — 2026-12-28
 
 **RU**

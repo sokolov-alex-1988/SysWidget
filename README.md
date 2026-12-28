@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/C%23-5%20%C2%B7%20WPF-239120?style=flat-square" alt="C# 5 / WPF">
   <img src="https://img.shields.io/badge/license-GPLv3-blue?style=flat-square" alt="License: GPLv3">
   <img src="https://img.shields.io/badge/telemetry-none-success?style=flat-square" alt="No telemetry">
-  <img src="https://img.shields.io/badge/version-2.0.4-brightgreen?style=flat-square" alt="Version 2.0.4">
+  <img src="https://img.shields.io/badge/version-2.0.5-brightgreen?style=flat-square" alt="Version 2.0.5">
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
 
 **Или вручную:**
 
-1. Скачайте `SysWidget-2.0.4-portable.zip` из раздела [Releases](https://github.com/sokolov-alex-1988/SysWidget/releases) и распакуйте в папку, доступную на запись (не в `Program Files`).
+1. Скачайте `SysWidget-2.0.5-portable.zip` из раздела [Releases](https://github.com/sokolov-alex-1988/SysWidget/releases) и распакуйте в папку, доступную на запись (не в `Program Files`).
 2. Запустите `SysWidget.exe`. Если Windows пишет «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить всё равно» — это обычное предупреждение для файла без цифровой подписи.
 
 > Переносной режим: пустой файл `portable.flag` рядом с `SysWidget.exe` — настройки и история будут храниться в этой же папке.
@@ -55,7 +55,7 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
 | **Мониторинг** | Графики ЦП и ГП, ядра с мини-графиками, ОЗУ с производителем и частотой, диски с I/O, SMART и прогнозом «хватит на N дней», сеть, топ процессов. Две темы: «Тёмная» (тёплый почти чёрный фон) и «Светлая» (тёплый светлый фон), три акцента: зелёный, янтарный, голубой. |
 | **Процессы** | Риск и цифровая подпись, группы и дерево, трафик по процессам, приостановка, карантин, правила приоритета и лимитов, «Найти в интернете», VirusTotal по SHA-256 (файл никуда не отправляется). |
 | **Запуск** | **Автозагрузка** (реестр, папки, задачи, службы), **Службы**, **Планировщик**, окно «Скрытые места…» (IFEO, AppInit_DLLs, Winlogon, WMI-подписки, RunOnce, надстройки Проводника) с оценкой риска, фильтром «Подозрительные» и возможностью игнорировать запись. **Мастер «Ускорить загрузку»**: история времени загрузки Windows, пакетное отложенное включение программ, задач и служб, отключение заметных записей и обратимое переключение быстрого запуска. |
-| **Действия** | **Ускорение**: оценка ПК 0–100, «Ускорить ПК» и чипы «Сейчас грузит». **Исправления**: 33 быстрых действия с кнопками категорий («Все», «Сеть», «Интернет», «Система», «Диски», «Память», «Окружение», «Звук и устройства»). **Игры**: чек-лист «Перед игрой», переключатели Game DVR / Game Mode / HAGS, профиль «Игра», тишина в полном экране. **Автопилот**: автоматизация «условие → действие», профили «Работа», «Игра», «Тишина», «Экономия». **Откат**: чекпоинты, наблюдение за системой и установкой, журнал обратимых изменений. |
+| **Действия** | **Ускорение**: оценка ПК 0–100, «Ускорить ПК» и чипы «Сейчас грузит». **Исправления**: 33 быстрых действия с кнопками категорий («Все», «Сеть», «Система», «Диски», «Память», «Окружение», «Звук и устройства»). **Игры**: чек-лист «Перед игрой», переключатели Game DVR / Game Mode / HAGS, профиль «Игра», тишина в полном экране. **Автопилот**: автоматизация «условие → действие», профили «Работа», «Игра», «Тишина», «Экономия». **Откат**: чекпоинты, наблюдение за системой и установкой, журнал обратимых изменений. |
 | **Диагностика** | Однословные подразделы: **Журналы** (ошибки и предупреждения, синие экраны и сбои, падающие программы, медленный запуск), **Проверки** (состояние ПК — 11 проверок: обновления, место, диски, автозагрузка, ошибки, время работы, утечки, перезагрузка, защита, температура, батарея — с переходами, паспорт ПК, 17 проверок безопасности), **Диски** (здоровье дисков, занято на диске с поиском дубликатов, очистка диска, глубокая очистка и шредер), **Обновления** (Windows, драйверы, программы через winget), **Программы** (установленные, удаление с остатками), **Драйверы**, **Устройства** (USB), **Батарея** (для ноутбуков), **Инструменты** («Почему файл занят», «Чёрный ящик»). |
 | **Сеть** | Соединения TCP/UDP, **Лог** «кто, когда и куда», DNS-запросы по процессам, Адаптеры, **Соседи** по сети, **Проверка** (ping, трассировка, порт, DNS), Wi-Fi с советом по каналу, Блокировки программ в брандмауэре, **захват трафика pktmon** (30 с, pcapng), тревоги о новых открытых TCP-портах. |
 | **История** | Нагрузка по дням и часам: ЦП, ОЗУ, ГП, диск, сеть, **задержка диска, частота ЦП, троттлинг, страничные ошибки** (среднее и пик), **Журнал** тревог и действий пользователя. |
@@ -135,7 +135,7 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
 
 **Or manually:**
 
-1. Download `SysWidget-2.0.4-portable.zip` from [Releases](https://github.com/sokolov-alex-1988/SysWidget/releases) and unpack it into a folder you can write to (not `Program Files`).
+1. Download `SysWidget-2.0.5-portable.zip` from [Releases](https://github.com/sokolov-alex-1988/SysWidget/releases) and unpack it into a folder you can write to (not `Program Files`).
 2. Run `SysWidget.exe`. If Windows says “Windows protected your PC”, click “More info” → “Run anyway” — this is the usual warning for an unsigned file.
 
 > Portable mode: put an empty `portable.flag` file next to `SysWidget.exe` and settings and history will live in the same folder.
@@ -148,7 +148,7 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
 | **Monitoring** | CPU and GPU charts, per-core mini-charts, RAM maker and speed, disks with I/O, SMART and “lasts about N days” forecast, network, top processes. Two themes: “Dark” (warm near-black) and “Light” (warm light), three accents: green, amber, blue. |
 | **Processes** | Risk and digital signature, groups and tree, per-process traffic, suspend, quarantine, priority and limit rules, “Search the web”, VirusTotal by SHA-256 (the file is never uploaded). |
 | **Startup** | **Startup entries** (registry, folders, tasks, services), **Services**, **Scheduler**, the “Hidden places…” window (IFEO, AppInit_DLLs, Winlogon, WMI subscriptions, RunOnce, Explorer add-ons) with risk score, “Suspicious” filter and per-entry ignoring. **“Speed up boot” wizard**: Windows boot-time history, batch delayed start for programs, tasks and services, disabling noticeable entries and a reversible Fast Startup switch. |
-| **Actions** | **Boost**: 0–100 PC score, “Boost PC” and “Running now” chips. **Fixes**: 33 quick actions with category buttons (“All”, “Network”, “Internet”, “System”, “Disks”, “Memory”, “Shell”, “Sound and devices”). **Games**: “Before playing” checklist, Game DVR / Game Mode / HAGS switches, Game profile, quiet in fullscreen. **Autopilot**: “condition → action” automation and Work / Game / Quiet / Economy profiles. **Undo**: checkpoints, system and install watch, journal of reversible changes. |
+| **Actions** | **Boost**: 0–100 PC score, “Boost PC” and “Running now” chips. **Fixes**: 33 quick actions with category buttons (“All”, “Network”, “System”, “Disks”, “Memory”, “Shell”, “Sound and devices”). **Games**: “Before playing” checklist, Game DVR / Game Mode / HAGS switches, Game profile, quiet in fullscreen. **Autopilot**: “condition → action” automation and Work / Game / Quiet / Economy profiles. **Undo**: checkpoints, system and install watch, journal of reversible changes. |
 | **Diagnostics** | One-word sub-sections: **Logs** (errors and warnings, blue screens and crashes, failing programs, slow boot), **Checks** (PC health — 11 checks: updates, space, disks, startup, errors, uptime, leaks, restart pending, protection, temperature, battery — with jump links, PC passport, 17 security checks), **Disks** (disk health, disk usage with duplicate finder, disk cleanup, deep cleanup and shredder), **Updates** (Windows, drivers, apps via winget), **Apps** (installed programs, uninstall with leftovers), **Drivers**, **Devices** (USB), **Battery** (laptop), **Tools** (“Why is this file busy”, “Black box”). |
 | **Network** | TCP/UDP connections, **Log** “who, when and where”, per-process DNS queries, Adapters, LAN **Neighbors**, **Check** (ping, traceroute, port, DNS), Wi-Fi with channel advice, firewall Blocks, **pktmon traffic capture** (30 s, pcapng), alerts about new listening TCP ports. |
 | **History** | Load by day and hour: CPU, RAM, GPU, disk, network, **disk latency, CPU MHz, throttling, page faults** (average and peak), **Journal** of alerts and user actions. |
