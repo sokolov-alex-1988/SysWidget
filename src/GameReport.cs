@@ -73,12 +73,7 @@ namespace SysWidget
             if (_ignored) return null;
             _ignored = false;
             if ((end - _start).TotalSeconds < MinSeconds) return null;
-            if (!GameSettings.ReportEnabled) return null;
-            string report, summary;
-            GameReportBuilder.Build(_start, end, _game, out report, out summary);
-            if (report.Length == 0) return null;
-            GameReportBuilder.Save(report);
-            return summary;
+            return null;
         }
     }
 

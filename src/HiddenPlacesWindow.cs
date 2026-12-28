@@ -161,23 +161,6 @@ namespace SysWidget
                 foot.Children.Add(b);
             };
 
-            Action<string> saveReport = delegate(string text)
-            {
-                try
-                {
-                    var dlg = new Microsoft.Win32.SaveFileDialog();
-                    dlg.Filter = Lang.S("Текст (*.txt)|*.txt", "Text (*.txt)|*.txt");
-                    dlg.DefaultExt = ".txt";
-                    dlg.FileName = "hidden-autostart.txt";
-                    if (dlg.ShowDialog(win) == true)
-                    {
-                        File.WriteAllText(dlg.FileName, text, new UTF8Encoding(true));
-                        ActionLog.Add(0, Lang.S("Сохранён отчёт: ", "Saved report: ") + Path.GetFileName(dlg.FileName));
-                    }
-                }
-                catch (Exception ex) { ErrorLog.Write("hidden report save", ex); }
-            };
-
             Action refresh = null;
             refresh = delegate
             {
@@ -287,14 +270,6 @@ namespace SysWidget
                     list.Children.Add(empty);
                 }
                 foot.Children.Clear();
-                footBtn(Lang.S("Копировать отчёт", "Copy report"), delegate
-                {
-                    try { int c; Clipboard.SetText(HiddenAutostart.Report(out c)); } catch { }
-                });
-                footBtn(Lang.S("Сохранить…", "Save…"), delegate
-                {
-                    int c; saveReport(HiddenAutostart.Report(out c));
-                });
                 footBtn(Lang.S("Закрыть", "Close"), delegate { win.Close(); });
             };
 

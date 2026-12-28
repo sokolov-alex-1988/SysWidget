@@ -21,7 +21,7 @@ namespace SysWidget
         public int EventId, Count = 1, Hangs;
         public string Log = "", Provider = "", Kind = "", Name = "", Detail = "", Message = "", Hint = "", Ver = "", Module = "", Code = "", Path = "";
         public double Ms, Degr;              // длительность и замедление, мс (режим «Запуск»)
-        public bool Private;                 // личные данные (скрываются в отчёте по желанию)
+        public bool Private;                 // личные данные (имя ПК, пользователя, серийные номера и т. п.)
         public bool Checked;                 // галочка в таблице «Очистка диска»: входит в очистку
         public int Severity;                 // для цвета в режиме «Сбои»: 2 — серьёзно, 1 — предупреждение, 0 — обычная запись
         // оценка риска (как в процессах и обычной автозагрузке): заполняется для скрытых мест автозапуска

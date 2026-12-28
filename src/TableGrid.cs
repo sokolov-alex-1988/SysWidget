@@ -59,6 +59,8 @@ namespace SysWidget
         /// <summary>Показывать ли строку (фильтр); null — все.</summary>
         public Func<object, bool> Include;
 
+        // (ниже — SetColumns с необязательным суффиксом ключа ширин: один набор столбцов может иметь разные ширины, например по категориям)
+
         public event Action ScrollChanged;
         public event Action SelectionChanged;
         public event Action ViewChanged;
@@ -147,7 +149,7 @@ namespace SysWidget
             UpdateHoverBar();
         }
 
-        public void SetColumns(GridColumn[] cols, int sortCol, bool desc)
+        public void SetColumns(GridColumn[] cols, int sortCol, bool desc, string keySuffix = null)
         {
             _cols = cols;
             _sortCol = sortCol;
@@ -156,6 +158,7 @@ namespace SysWidget
             _defW = new double[cols.Length];
             for (int i = 0; i < cols.Length; i++) { titles.Add(cols[i].Title ?? ""); _defW[i] = cols[i].Width; }
             _key = ColumnStore.KeyOf(titles);
+            if (!string.IsNullOrEmpty(keySuffix)) _key += " # " + keySuffix;
             _manual = false;
             double[] saved = ColumnStore.Get(_key);
             if (saved != null && saved.Length == cols.Length)
@@ -181,6 +184,41 @@ namespace SysWidget
             var w = new double[_cols.Length];
             for (int i = 0; i < _cols.Length; i++) w[i] = _cols[i].Width;
             ColumnStore.Set(_key, w);
+        }
+
+        /// <summary>
+        /// Двойной щелчок по границе заголовка: ширина по самому широкому значению столбца,
+        /// но не уже названия столбца (заголовок тоже учитывается).
+        /// </summary>
+        void AutoFitColumn(int c)
+        {
+            if (c < 0 || c >= _cols.Length) return;
+            FreezeWidths();
+            GridColumn col = _cols[c];
+            double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            double size = Theme.Fs(9.5);
+            string head = col.Title ?? "";
+            if (c == _sortCol) head += _desc ? " ▼" : " ▲";
+            double w = _ftc.Measure(head, size, _tfBold, dpi) + 12;
+            if (col.Check != null) w = Math.Max(w, 18);
+            else
+            {
+                var seen = new Dictionary<string, double>(StringComparer.Ordinal);
+                foreach (object o in _view)
+                {
+                    string s = null;
+                    try { s = col.Text(o); } catch { }
+                    if (string.IsNullOrEmpty(s)) continue;
+                    double tw;
+                    if (!seen.TryGetValue(s, out tw)) { tw = _ftc.Measure(s, size, _tf, dpi); seen[s] = tw; }
+                    if (tw + 12 > w) w = tw + 12;
+                }
+            }
+            col.Width = Math.Max(col.Min, Math.Ceiling(w));
+            ClampScroll();
+            InvalidateVisual();
+            SaveWidths();
+            if (ScrollChanged != null) ScrollChanged();
         }
 
         /// <summary>Вернуть ширины по умолчанию (правый щелчок по заголовку).</summary>
@@ -477,6 +515,7 @@ namespace SysWidget
                 int edge = EdgeAt(p.X);
                 if (edge >= 0)
                 {
+                    if (e.ClickCount == 2) { AutoFitColumn(edge); e.Handled = true; return; }
                     _resizeCol = edge;
                     _resizeStartX = p.X;
                     FreezeWidths();

@@ -33,7 +33,6 @@ namespace SysWidget
         TextBlock _optScoreText, _optLive, _optStatus, _optHint, _optEmpty;
         WrapPanel _optHogsPanel;
         OptSnapshot _optSnap;
-        string _optLastReport = "";
         bool _optScanning, _optBusy, _optCols, _optBoostAfterScan;
         int _optGen;
 
@@ -74,7 +73,6 @@ namespace SysWidget
             hdr.Children.Add(boost);
             hdr.Children.Add(PillBtn(Lang.S("Исправить выбранное", "Fix selected"), delegate { OptFixSelected(); }, out bt));
             hdr.Children.Add(PillBtn(Lang.S("Обновить", "Refresh"), delegate { OptScan(false); }, out bt));
-            hdr.Children.Add(PillBtn(Lang.S("Отчёт", "Report"), delegate { OptShowReport(); }, out bt));
             top.Children.Add(hdr);
 
             _optLive = Small(10.5, cMid);
@@ -422,7 +420,7 @@ namespace SysWidget
                     ActionLog.Add(0, Lang.S("Ускорение: ", "Boost: ") + line);
                 }
                 catch (Exception ex) { ErrorLog.Write("optimizer clean", ex); actions.Add(Lang.S("Очистка не удалась: ", "Cleanup failed: ") + ex.Message); }
-                OptComplete(before, actions, null, false);
+                OptComplete(before, actions, null);
             });
         }
 
@@ -447,7 +445,7 @@ namespace SysWidget
             ActionLog.Add(0, Lang.S("Ускорение: ", "Boost: ") + line);
             _optBusy = true;
             OptUpdateStatus();
-            ThreadPool.QueueUserWorkItem(delegate { OptComplete(before, actions, line, false); });
+            ThreadPool.QueueUserWorkItem(delegate { OptComplete(before, actions, line); });
         }
 
         void OptDoTrim()
@@ -468,7 +466,7 @@ namespace SysWidget
                 else line = Lang.S("Освобождено ", "Freed ") + DiskCleaner.Size(moved) + Lang.S(" у фоновых программ: ", " from background programs: ") + procs;
                 actions.Add(line);
                 ActionLog.Add(0, Lang.S("Ускорение: ", "Boost: ") + line);
-                OptComplete(before, actions, line, false);
+                OptComplete(before, actions, line);
             });
         }
 
@@ -509,7 +507,7 @@ namespace SysWidget
                 string line = Lang.S("Отключено записей автозагрузки: ", "Startup entries disabled: ") + done
                     + (failed > 0 ? Lang.S(", не удалось: ", ", failed: ") + failed + (err.Length > 0 ? " (" + err + ")" : "") : "");
                 actions.Add(line);
-                OptComplete(before, actions, null, false);
+                OptComplete(before, actions, null);
             });
         }
 
@@ -593,25 +591,18 @@ namespace SysWidget
                     actions.Add(line);
                     ActionLog.Add(0, Lang.S("Ускорение: ", "Boost: ") + line);
                 }
-                OptComplete(before, actions, null, true);
+                OptComplete(before, actions, null);
             });
         }
 
-        // ------------------------------------------------------------ завершение действия и отчёт
+        // ------------------------------------------------------------ завершение действия
 
-        /// <summary>Вызывается из фонового потока: пересканировать ПК, сохранить отчёт и обновить окно.</summary>
-        void OptComplete(OptSnapshot before, List<string> actions, string notify, bool showReport)
+        /// <summary>Вызывается из фонового потока: пересканировать ПК и обновить окно.</summary>
+        void OptComplete(OptSnapshot before, List<string> actions, string notify)
         {
             OptSnapshot after = null;
             try { after = Optimizer.Scan(_w != null ? _w.LastStats : null); }
             catch (Exception ex) { ErrorLog.Write("optimizer rescan", ex); }
-            string report = "";
-            try
-            {
-                report = Optimizer.BuildReport(before, after, actions);
-                AtomicFile.WriteAllText(AppPaths.File_("optimizer-last.txt"), report);
-            }
-            catch (Exception ex) { ErrorLog.Write("optimizer report", ex); }
             var win = _win;
             if (win == null) return;
             try
@@ -621,32 +612,14 @@ namespace SysWidget
                     _optBusy = false;
                     if (_win == null) return;
                     if (after != null) _optSnap = after;
-                    if (report.Length > 0) _optLastReport = report;
                     OptFill();
                     string msg = notify;
                     if (msg == null && after != null && before != null)
                         msg = Lang.S("Ускорение: оценка ", "Boost: score ") + before.Score + " → " + after.Score + "/100";
                     if (msg != null && _w != null) { try { _w.NotifyUser(msg); } catch { } }
-                    if (showReport && _optLastReport.Length > 0) OptShowReport();
                 });
             }
             catch { }
-        }
-
-        void OptShowReport()
-        {
-            if (_optLastReport.Length == 0)
-            {
-                try { string f = AppPaths.File_("optimizer-last.txt"); if (File.Exists(f)) _optLastReport = File.ReadAllText(f, Encoding.UTF8); }
-                catch { }
-            }
-            if (_optLastReport.Length == 0)
-            {
-                DarkDialog.Show(_win, Lang.S("Отчёта ещё нет — нажмите «Ускорить ПК» или исправьте что-нибудь в списке.", "No report yet — press “Boost PC” or fix something in the list."),
-                    Lang.S("Ускорение", "Boost"), MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            ReportWindow.Show(_win, Lang.S("Отчёт об оптимизации", "Optimization report"), _optLastReport, "optimizer-last.txt");
         }
     }
 }

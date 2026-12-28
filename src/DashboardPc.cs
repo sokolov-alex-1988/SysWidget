@@ -111,7 +111,7 @@ namespace SysWidget
             "Синие экраны с кодом и советом, внезапные перезагрузки, сбои и зависания программ, мини-дампы. Откройте после синего экрана или самопроизвольной перезагрузки.",
             "Какие программы падали или зависали и сколько раз. Откройте, если одна и та же программа вылетает.",
             "Что замедляет включение Windows: программы, драйверы и службы. Откройте, если компьютер долго загружается .",
-            "Всё о компьютере в одном месте: модель, процессор, память, диски, сеть. Кнопка «Отчёт…» сохраняет это в файл, например для техподдержки.",
+            "Всё о компьютере в одном месте: модель, процессор, память, диски, сеть.",
             "Светофор по 17 проверкам: брандмауэр, антивирус, обновления, шифрование, прокси, hosts и другое, с советом, что сделать. Программа ничего не меняет.",
             "Выберите файл или папку: покажем, какая программа держит их открытыми. Откройте, когда файл не удаляется или не переименовывается.",
             "Готовые действия с подтверждением: сброс сети, DNS и Центра обновления, проверка системных файлов и диска, перезапуск Проводника, звука, Bluetooth и поиска. Откройте, когда что-то перестало работать.",
@@ -130,7 +130,7 @@ namespace SysWidget
             "Blue screens with a code and advice, unexpected restarts, program crashes and hangs, mini dumps. Open it after a blue screen or an unexpected restart.",
             "Which programs crashed or hung and how many times. Open it when the same program keeps closing.",
             "What slows Windows start-up: programs, drivers and services. Open it when the PC takes long to boot.",
-            "Everything about the PC in one place: model, processor, memory, disks, network. The “Report…” button saves it to a file, for example for tech support.",
+            "Everything about the PC in one place: model, processor, memory, disks, network.",
             "A traffic light over 17 checks: firewall, antivirus, updates, encryption, proxy, hosts and more, with advice. The program changes nothing.",
             "Choose a file or folder: we show which program keeps it open. Open it when a file cannot be deleted or renamed.",
             "Ready actions with confirmation: network, DNS and Windows Update reset, system file and disk checks, restart of Explorer, audio, Bluetooth and search. Open it when something stops working.",
@@ -147,6 +147,9 @@ namespace SysWidget
         readonly List<UIElement> _dxPeriodOnly = new List<UIElement>();
         readonly List<UIElement> _dxLockOnly = new List<UIElement>();
         readonly List<UIElement> _dxFixOnly = new List<UIElement>();
+        readonly List<Border> _dxFixCatChips = new List<Border>();
+        readonly List<TextBlock> _dxFixCatTexts = new List<TextBlock>();
+        string _dxFixCat = "";
         List<PcRow> _dxPass, _dxSec, _dxLock, _dxFix;
         string _dxLockPath = "", _dxLockErr = "";
         int _dxLockFiles;
@@ -155,6 +158,7 @@ namespace SysWidget
         PcData _dxData;
         bool _dxBusy;
         int _dxMode, _dxPeriod = 1, _dxLevel, _dxShownMode = -1, _dxLoadedPeriod = -1;
+        string _dxShownFixCat;         // категория «Исправлений», для которой уже заданы столбцы (у каждой категории свои ширины)
         string _dxText = "";
         static readonly int[] DxHours = { 24, 168, 720 };
 
@@ -169,6 +173,8 @@ namespace SysWidget
             _dxPeriodOnly.Clear();
             _dxLockOnly.Clear();
             _dxFixOnly.Clear();
+            _dxFixCatChips.Clear(); _dxFixCatTexts.Clear();
+            _dxFixCat = "";
             _dxSpaceOnly.Clear();
             _dxDupOnly.Clear();
             _dxUpdOnly.Clear();
@@ -192,7 +198,20 @@ namespace SysWidget
             _dxDesc = Small(10.5, cMid);
             _dxDesc.TextWrapping = TextWrapping.Wrap;
             _dxDesc.Margin = new Thickness(2, 0, 0, 6);
-            bar.Children.Add(rowModes); bar.Children.Add(_dxDesc); bar.Children.Add(rowTools);
+            bar.Children.Add(rowModes); bar.Children.Add(_dxDesc);
+            // «Исправления»: отдельные кнопки категорий (Сеть, Интернет, Диски и т. д.)
+            if (_dxFix == null) _dxFix = PcFixes.List();
+            var rowFixCats = new WrapPanel();
+            rowFixCats.Margin = new Thickness(0, 0, 0, 2);
+            AddFixCat(rowFixCats, Lang.S("Все", "All"), "", _dxFix.Count);
+            foreach (string cat in PcFixes.Groups())
+            {
+                int n = 0;
+                foreach (PcRow r in _dxFix) if (r.Kind == cat) n++;
+                if (n > 0) AddFixCat(rowFixCats, cat, cat, n);
+            }
+            _dxFixOnly.Add(rowFixCats);
+            bar.Children.Add(rowFixCats); bar.Children.Add(rowTools);
 
             foreach (int[] sub in DxSubtabs)
                 foreach (int mi in sub)
@@ -279,7 +298,6 @@ namespace SysWidget
             rowTools.Children.Add(lb); _dxSpaceOnly.Add(lb);
             lb = PillBtn(Lang.S("В корзину", "To Recycle Bin"), delegate { DxDupRecycle(); }, out t);
             rowTools.Children.Add(lb); _dxDupOnly.Add(lb);
-            rowTools.Children.Add(PillBtn(Lang.S("Отчёт…", "Report…"), delegate { DxReport(); }, out t));
             lb = PillBtn(Lang.S("Просмотр событий", "Event Viewer"), delegate { ChromeOpen("eventvwr.msc"); }, out t);
             rowTools.Children.Add(lb); _dxLogOnly.Add(lb);
             lb = PillBtn(Lang.S("Папка дампов", "Dump folder"), delegate { DxOpenDumps(); }, out t);
@@ -313,8 +331,28 @@ namespace SysWidget
             host.Children.Add(MakeStatusRow(3, out _dxStatus, out _dxHint));
             DxMark();
             _dxShownMode = -1;
+            _dxShownFixCat = null;
             _dxHost = host;
             return host;
+        }
+
+        /// <summary>Кнопка категории исправлений: «Все (33)», «Сеть (6)» и т. д.</summary>
+        void AddFixCat(WrapPanel row, string label, string cat, int count)
+        {
+            TextBlock t;
+            Border chip = Chip(label + " (" + count.ToString(CultureInfo.InvariantCulture) + ")", delegate { DxSetFixCat(cat); }, out t);
+            chip.Margin = new Thickness(0, 0, 6, 4);
+            chip.Tag = cat;
+            _dxFixCatChips.Add(chip); _dxFixCatTexts.Add(t);
+            row.Children.Add(chip);
+        }
+
+        void DxSetFixCat(string cat)
+        {
+            if (_dxFixCat == cat) return;
+            _dxFixCat = cat;
+            DxMark();
+            DxFill();
         }
 
         void DxMark()
@@ -343,6 +381,8 @@ namespace SysWidget
             foreach (UIElement e in _dxDupOnly) e.Visibility = _dxMode == DxMode.DiskUsage && _dxDupView ? Visibility.Visible : Visibility.Collapsed;
             foreach (UIElement e in _dxLockOnly) e.Visibility = _dxMode == DxMode.FileLock ? Visibility.Visible : Visibility.Collapsed;
             foreach (UIElement e in _dxFixOnly) e.Visibility = _dxMode == DxMode.Fixes ? Visibility.Visible : Visibility.Collapsed;
+            for (int i = 0; i < _dxFixCatChips.Count; i++)
+                Mark(_dxFixCatChips[i], _dxFixCatTexts[i], string.Equals((string)_dxFixCatChips[i].Tag, _dxFixCat, StringComparison.Ordinal));
             foreach (UIElement e in _dxUpdOnly) e.Visibility = _dxMode == DxMode.Updates ? Visibility.Visible : Visibility.Collapsed;
             foreach (UIElement e in _dxCleanOnly) e.Visibility = _dxMode == DxMode.Cleanup ? Visibility.Visible : Visibility.Collapsed;
             foreach (UIElement e in _dxProgOnly) e.Visibility = (_dxMode == DxMode.Programs && _dxProgStage == 0) ? Visibility.Visible : Visibility.Collapsed;
@@ -525,6 +565,7 @@ namespace SysWidget
         bool DxInclude(object o)
         {
             PcRow r = (PcRow)o;
+            if (_dxMode == DxMode.Fixes && _dxFixCat.Length > 0 && r.Kind != _dxFixCat) return false;
             if (_dxMode == DxMode.Events)
             {
                 if (_dxLevel == 1 && r.Level > 2) return false;
@@ -586,12 +627,15 @@ namespace SysWidget
         void DxFill()
         {
             if (_dx == null) return;
-            if (_dxShownMode != _dxMode || (_dxMode == DxMode.Programs && _dxShownStage != _dxProgStage))
+            if (_dxShownMode != _dxMode || (_dxMode == DxMode.Programs && _dxShownStage != _dxProgStage)
+                || (_dxMode == DxMode.Fixes && _dxShownFixCat != _dxFixCat))
             {
                 bool leftView = _dxMode == DxMode.Programs && _dxProgStage == 3;
-                _dx.SetColumns(DxColumns(_dxMode), leftView ? -1 : _dxMode == DxMode.DiskHealth || _dxMode == DxMode.Programs ? 0 : DxMode.IsList(_dxMode) ? -1 : _dxMode == DxMode.FailingApps ? 1 : _dxMode == DxMode.Events ? 5 : _dxMode == DxMode.Security ? 0 : _dxMode == DxMode.FileLock ? 0 : -1, !leftView && _dxMode != DxMode.Passport && _dxMode != DxMode.FileLock && _dxMode != DxMode.Fixes && (_dxMode < 8 || _dxMode == DxMode.DiskHealth));
+                string fixKey = _dxMode == DxMode.Fixes ? (_dxFixCat.Length > 0 ? _dxFixCat : "all") : null;
+                _dx.SetColumns(DxColumns(_dxMode), leftView ? -1 : _dxMode == DxMode.DiskHealth || _dxMode == DxMode.Programs ? 0 : DxMode.IsList(_dxMode) ? -1 : _dxMode == DxMode.FailingApps ? 1 : _dxMode == DxMode.Events ? 5 : _dxMode == DxMode.Security ? 0 : _dxMode == DxMode.FileLock ? 0 : -1, !leftView && _dxMode != DxMode.Passport && _dxMode != DxMode.FileLock && _dxMode != DxMode.Fixes && (_dxMode < 8 || _dxMode == DxMode.DiskHealth), fixKey);
                 _dxShownMode = _dxMode;
                 _dxShownStage = _dxProgStage;
+                _dxShownFixCat = _dxFixCat;
                 if (!DxMode.IsLog(_dxMode)) _dx.KeyOf = delegate(object o) { return ((PcRow)o).Count.ToString("D4", CultureInfo.InvariantCulture); };
                 else _dx.KeyOf = delegate(object o) { return o.GetHashCode().ToString(CultureInfo.InvariantCulture); };
             }
@@ -636,7 +680,8 @@ namespace SysWidget
             if (_dxData != null && _dxData.Error.Length > 0) hint = Lang.S("Часть журналов прочитать не удалось", "Some logs could not be read");
             else if (_dxMode == DxMode.FileLock) hint = Lang.S("Ничего не завершается без вашего подтверждения", "Nothing is ended without your confirmation");
             else if (_dxMode == DxMode.Fixes) hint = Lang.S("Каждое действие — с подтверждением, в видимом окне", "Every action asks first and runs in a visible window");
-            else if (!DxMode.IsLog(_dxMode)) hint = _dxMode == DxMode.Security ? Lang.S("Ничего не меняется — только проверка", "Nothing is changed — checks only") : Lang.S("Личные данные можно скрыть в отчёте", "Personal data can be hidden in the report");
+            else if (_dxMode == DxMode.Security) hint = Lang.S("Ничего не меняется — только проверка", "Nothing is changed — checks only");
+            else if (_dxMode == DxMode.Passport) hint = Lang.S("Сведения о компьютере и Windows", "Computer and Windows information");
             else if (_dxData != null) hint = Lang.S("Обновлено ", "Updated ") + _dxData.Stamp.ToString("HH:mm:ss");
             SetText(_dxHint, hint);
 
@@ -689,93 +734,6 @@ namespace SysWidget
             });
         }
 
-        static string DxHtml(string s)
-        {
-            return (s ?? "").Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
-        }
-
-        /// <summary>Сохранить отчёт: паспорт ПК, проверка безопасности, сводка сбоев. Личные данные — по выбору скрыть.</summary>
-        void DxReport()
-        {
-            if (_dxPass == null || _dxSec == null) { DxLoadInfo(DxReport); return; }
-            bool hide = DarkDialog.Show(_win, Lang.S("Скрыть личные данные в отчёте?\n\nИмя компьютера, имя пользователя, серийные номера, IP и MAC будут заменены на «скрыто». Так отчётом безопаснее делиться.\n\nДа — скрыть, Нет — оставить как есть.",
-                "Hide personal data in the report?\n\nThe computer name, user name, serial numbers, IP and MAC addresses will be replaced with “hidden”. That makes the report safer to share.\n\nYes — hide, No — keep as is."),
-                DxCaption, MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
-            var dlg = new Microsoft.Win32.SaveFileDialog();
-            dlg.Title = Lang.S("Сохранить отчёт", "Save report");
-            dlg.Filter = "HTML (*.html)|*.html|" + Lang.S("Текст (*.txt)|*.txt", "Text (*.txt)|*.txt");
-            dlg.DefaultExt = ".html";
-            dlg.FileName = "SysWidget-" + Lang.S("отчёт", "report") + "-" + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            try { dlg.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments); } catch { }
-            if (dlg.ShowDialog(_win) != true) return;
-            bool html = dlg.FileName.EndsWith(".html", StringComparison.OrdinalIgnoreCase);
-            try
-            {
-                File.WriteAllText(dlg.FileName, DxBuildReport(html, hide), new UTF8Encoding(true));
-                ChromeOpen(dlg.FileName);
-            }
-            catch (Exception ex) { DarkDialog.Show(_win, ex.Message, DxCaption, MessageBoxButton.OK, MessageBoxImage.Warning); }
-        }
-
-        internal string DxBuildReport(bool html, bool hide)
-        {
-            var sb = new StringBuilder();
-            string title = Lang.S("Отчёт о компьютере", "Computer report");
-            string hidden = Lang.S("скрыто", "hidden");
-            if (html)
-                sb.Append("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>").Append(title).Append("</title><style>body{font:14px Segoe UI,Arial,sans-serif;margin:24px;color:#222}h1{font-size:22px}h2{font-size:16px;margin:22px 0 6px;border-bottom:1px solid #ccc}table{border-collapse:collapse;width:100%}td{padding:3px 8px;border-bottom:1px solid #eee;vertical-align:top}td.k{width:230px;color:#555}.ok{color:#2a7d2a}.w{color:#c27800}.b{color:#c0392b}.u{color:#888}small{color:#777}</style></head><body>")
-                  .Append("<h1>").Append(title).Append("</h1><small>").Append(DateTime.Now.ToString("dd.MM.yyyy HH:mm")).Append(" · SysWidget</small>");
-            else sb.Append(title).Append("  ").Append(DateTime.Now.ToString("dd.MM.yyyy HH:mm")).Append("  (SysWidget)\r\n");
-
-            string sec = null;
-            foreach (PcRow r in _dxPass)
-            {
-                if (r.Kind != sec)
-                {
-                    if (html) { if (sec != null) sb.Append("</table>"); sb.Append("<h2>").Append(DxHtml(r.Kind)).Append("</h2><table>"); }
-                    else sb.Append("\r\n== ").Append(r.Kind).Append(" ==\r\n");
-                    sec = r.Kind;
-                }
-                string v = hide && r.Private ? hidden : r.Detail;
-                if (html) sb.Append("<tr><td class=k>").Append(DxHtml(r.Name)).Append("</td><td>").Append(DxHtml(v)).Append("</td></tr>");
-                else sb.Append(r.Name).Append(": ").Append(v).Append("\r\n");
-            }
-            if (html && sec != null) sb.Append("</table>");
-
-            string secTitle = Lang.S("Проверка безопасности", "Security check");
-            if (html) sb.Append("<h2>").Append(secTitle).Append("</h2><table>"); else sb.Append("\r\n== ").Append(secTitle).Append(" ==\r\n");
-            foreach (PcRow r in _dxSec)
-            {
-                string cls = r.Severity == 0 ? "ok" : r.Severity == 1 ? "w" : r.Severity == 2 ? "b" : "u";
-                if (html) sb.Append("<tr><td class=k>").Append(DxHtml(r.Name)).Append("</td><td class=").Append(cls).Append("><b>").Append(DxHtml(r.Kind)).Append("</b></td><td>").Append(DxHtml(r.Detail)).Append(r.Hint.Length > 0 && r.Severity != 0 ? "<br><small>" + DxHtml(r.Hint) + "</small>" : "").Append("</td></tr>");
-                else sb.Append("[").Append(r.Kind).Append("] ").Append(r.Name).Append(": ").Append(r.Detail).Append(r.Hint.Length > 0 && r.Severity != 0 ? "  → " + r.Hint : "").Append("\r\n");
-            }
-            if (html) sb.Append("</table>");
-
-            if (_dxData != null)
-            {
-                string per = Lang.S("Сбои и ошибки", "Crashes and errors") + " (" + (_dxPeriod == 0 ? Lang.S("24 часа", "24 hours") : _dxPeriod == 1 ? Lang.S("7 дней", "7 days") : Lang.S("30 дней", "30 days")) + ")";
-                if (html) sb.Append("<h2>").Append(per).Append("</h2><table>"); else sb.Append("\r\n== ").Append(per).Append(" ==\r\n");
-                int bsod = 0, unexp = 0;
-                foreach (PcRow r in _dxData.Crashes) { if (r.Kind == Lang.S("Синий экран (BSOD)", "Blue screen (BSOD)")) bsod++; else if (r.Kind == Lang.S("Внезапная перезагрузка", "Unexpected restart")) unexp++; }
-                var lines = new List<string[]>();
-                lines.Add(new string[] { Lang.S("Синих экранов", "Blue screens"), bsod.ToString(CultureInfo.InvariantCulture) });
-                lines.Add(new string[] { Lang.S("Внезапных перезагрузок", "Unexpected restarts"), unexp.ToString(CultureInfo.InvariantCulture) });
-                int n = 0;
-                foreach (PcRow a in _dxData.Apps) { if (n++ >= 5) break; lines.Add(new string[] { a.Name, Lang.S("сбоев ", "crashes ") + a.Count + Lang.S(", зависаний ", ", hangs ") + a.Hangs }); }
-                n = 0;
-                foreach (PcRow b in _dxData.Boot) { if (b.Degr <= 0) continue; if (n++ >= 5) break; lines.Add(new string[] { Lang.S("Замедляет запуск: ", "Slows startup: ") + b.Name, Lang.S("на ", "by ") + DxDur(b.Degr) }); }
-                foreach (string[] ln in lines)
-                {
-                    if (html) sb.Append("<tr><td class=k>").Append(DxHtml(ln[0])).Append("</td><td>").Append(DxHtml(ln[1])).Append("</td></tr>");
-                    else sb.Append(ln[0]).Append(": ").Append(ln[1]).Append("\r\n");
-                }
-                if (html) sb.Append("</table>");
-            }
-            if (html) sb.Append("</body></html>");
-            return sb.ToString();
-        }
-
         PcRow DxSelected() { return _dx == null ? null : _dx.Selected as PcRow; }
 
         static string DxClip(string s, int max)
@@ -797,7 +755,7 @@ namespace SysWidget
                     : _dxMode == DxMode.Crashes ? Lang.S("выберите сбой, чтобы увидеть, что это значит и что проверить", "select a crash to see what it means and what to check")
                     : _dxMode == DxMode.FileLock ? Lang.S("выберите программу: справа — что за процесс и где он лежит", "select a program: on the right — what the process is and where it lives")
                     : _dxMode == DxMode.Fixes ? Lang.S("выберите исправление и нажмите «Выполнить…» или дважды щёлкните по строке", "select a fix and press “Run…” or double-click the row")
-                    : _dxMode == DxMode.Passport ? Lang.S("сведения о компьютере; кнопка «Отчёт…» сохранит их в файл", "computer information; the “Report…” button saves it to a file")
+                    : _dxMode == DxMode.Passport ? Lang.S("сведения о компьютере", "computer information")
                     : _dxMode == DxMode.Security ? Lang.S("выберите проверку: справа — что это значит и что сделать", "select a check: on the right — what it means and what to do")
                     : _dxMode == DxMode.FailingApps ? Lang.S("программы упорядочены по числу сбоев и зависаний", "programs are ordered by the number of crashes and hangs")
                     : Lang.S("замедление — на сколько дольше обычного работал этот объект при запуске", "slowdown — how much longer than normal this item took during startup");
@@ -858,7 +816,7 @@ namespace SysWidget
                 DetLine(_dxDetL, Lang.S("Раздел", "Section"), r.Kind, cLabel);
                 DetLine(_dxDetL, Lang.S("Параметр", "Item"), r.Name, cHi);
                 DetLine(_dxDetR, Lang.S("Значение", "Value"), DxClip(r.Detail, 420), cLabel);
-                if (r.Private) DetLine(_dxDetR, Lang.S("Заметка", "Note"), Lang.S("личные данные — в отчёте их можно скрыть", "personal data — can be hidden in the report"), cMid);
+                if (r.Private) DetLine(_dxDetR, Lang.S("Заметка", "Note"), Lang.S("личные данные", "personal data"), cMid);
                 return;
             }
             if (_dxMode == DxMode.Security)

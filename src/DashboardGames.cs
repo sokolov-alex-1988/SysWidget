@@ -41,7 +41,7 @@ namespace SysWidget
         DateTime _gmDispAt = DateTime.MinValue, _gmTickAt = DateTime.MinValue;
         volatile ProcessInfo[] _gmProcs;
         volatile int _gmGen;
-        TextBlock _gmDvrText, _gmModeText, _gmHagsText, _gmLowerText, _gmReduceText, _gmTweaksText, _gmReportOptText, _gmFsQuietText, _gmFsGameText;
+        TextBlock _gmDvrText, _gmModeText, _gmHagsText, _gmLowerText, _gmReduceText, _gmTweaksText, _gmFsQuietText, _gmFsGameText;
         bool _gmHagsBusy;
 
         FrameworkElement BuildGamesView()
@@ -75,7 +75,6 @@ namespace SysWidget
             bar.Children.Add(PillBtn(Lang.S("Игровой режим", "Game Mode"), delegate { GamesToggleMode(); }, out mt)); _gmModeText = mt;
             TextBlock ht;
             bar.Children.Add(PillBtn(Lang.S("HAGS", "HAGS"), delegate { GamesToggleHags(); }, out ht)); _gmHagsText = ht;
-            bar.Children.Add(PillBtn(Lang.S("Отчёт после игры", "Post-game report"), delegate { GamesShowReport(); }, out t));
             Grid.SetRow(bar, 0);
             host.Children.Add(bar);
 
@@ -92,8 +91,6 @@ namespace SysWidget
             opt.Children.Add(PillBtn(Lang.S("Фон — ниже приоритет", "Lower background priority"), delegate { GamesToggleOption("lower"); }, out lt)); _gmLowerText = lt;
             TextBlock tw;
             opt.Children.Add(PillBtn(Lang.S("Game Mode/DVR", "Game Mode/DVR"), delegate { GamesToggleOption("tweaks"); }, out tw)); _gmTweaksText = tw;
-            TextBlock rp;
-            opt.Children.Add(PillBtn(Lang.S("Отчёт после игры", "Post-game report"), delegate { GamesToggleOption("report"); }, out rp)); _gmReportOptText = rp;
             TextBlock fq;
             Border fqb = PillBtn(Lang.S("Тишина в полном экране: вкл", "Quiet in fullscreen: on"), delegate
             {
@@ -463,8 +460,6 @@ namespace SysWidget
                 _gmLowerText.Text = Lang.S("Фон — ниже приоритет: ", "Lower background priority: ") + (GameSettings.LowerBackground ? Lang.S("вкл", "on") : Lang.S("выкл", "off"));
             if (_gmTweaksText != null)
                 _gmTweaksText.Text = Lang.S("Game Mode/DVR: ", "Game Mode/DVR: ") + (GameSettings.ProfileTweaks ? Lang.S("вкл", "on") : Lang.S("выкл", "off"));
-            if (_gmReportOptText != null)
-                _gmReportOptText.Text = Lang.S("Отчёт после игры: ", "Post-game report: ") + (GameSettings.ReportEnabled ? Lang.S("вкл", "on") : Lang.S("выкл", "off"));
             if (_gmFsQuietText != null)
                 _gmFsQuietText.Text = Lang.S("Тишина в полном экране: ", "Quiet in fullscreen: ") + (FullscreenAuto.QuietEnabled ? Lang.S("вкл", "on") : Lang.S("выкл", "off"));
             if (_gmFsGameText != null)
@@ -604,23 +599,7 @@ namespace SysWidget
                 if (!on) GameBoost.RestoreBackground();
             }
             else if (key == "tweaks") GameSettings.SetProfileTweaks(!GameSettings.ProfileTweaks);
-            else if (key == "report") GameSettings.SetReportEnabled(!GameSettings.ReportEnabled);
             GamesRefresh(true);
-        }
-
-        void GamesShowReport()
-        {
-            if (_win == null) return;
-            string text = GameReportBuilder.LoadLast();
-            if (string.IsNullOrEmpty(text))
-            {
-                DarkDialog.Show(_win, Lang.S("Отчёта пока нет. Поиграйте в игру в полноэкранном режиме не меньше двух минут — отчёт появится после выхода.",
-                    "No report yet. Play a game in fullscreen for at least two minutes — the report will appear after you exit."),
-                    GamesCaption, MessageBoxButton.OK, MessageBoxImage.Information);
-                return;
-            }
-            ReportWindow.Show(_win, Lang.S("Отчёт после игры", "Post-game report"), text,
-                Lang.S("SysWidget-игра-", "SysWidget-game-") + DateTime.Now.ToString("yyyy-MM-dd") + ".txt");
         }
     }
 }

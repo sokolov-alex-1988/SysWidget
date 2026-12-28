@@ -402,8 +402,6 @@ namespace SysWidget
                 delegate { ClosePalette(); SetTab(TabOptimize); OptBoost(); }, false));
             list.Add(PalMake(gCmd, Lang.S("Подготовить к игре", "Prepare for game"), Lang.S("профиль «Игра», память, экран, фоновые программы", "Game profile, memory, display, background programs"),
                 "игры игра подготовить к игре game prepare fps буст boost ускорить", delegate { ClosePalette(); SetTab(TabGames); GamesPrepare(); }, false));
-            list.Add(PalMake(gCmd, Lang.S("Отчёт после игры", "Post-game report"), Lang.S("что мешало во время последней игры", "what got in the way during the last game"),
-                "отчёт отчет после игры game report мешало тормозило", delegate { ClosePalette(); SetTab(TabGames); GamesShowReport(); }, false));
             list.Add(PalMake(gCmd, Lang.S("Очистка диска", "Disk cleanup"), Lang.S("кэши, временные файлы, корзина", "caches, temp files, recycle bin"),
                 "очистка диска cleanup мусор кэш кеш временные файлы корзина", delegate { PalOpenDiag(13); }, false));
             list.Add(PalMake(gCmd, Lang.S("Шредер — безвозвратно удалить файлы", "Shred files permanently"),

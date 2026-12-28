@@ -1,5 +1,17 @@
 # Changelog / История изменений
 
+## 2.0.4 — 2026-12-28
+
+**RU**
+- **Быстрые исправления**: добавлены 10 действий (теперь 33); «Исправления» разбиты на категории отдельными кнопками со счётчиками: «Все», «Сеть», «Интернет», «Система», «Диски», «Память», «Окружение», «Звук и устройства». Ширины столбцов и автоширина запоминаются отдельно для каждой категории. Новые действия: сброс прокси браузеров, DNS к автоматическому, перезапуск DNS-клиента, сброс брандмауэра Windows, восстановление схем электропитания, автоматический файл подкачки, очистка кэша доставки обновлений и папки Temp, перезапуск меню «Пуск» и поиска, поиск изменений оборудования. У «Перезапустить Проводник» уточнено, что он помогает вернуть буфер обмена.
+- **Автоширина столбцов**: двойной щелчок по границе заголовка подгоняет столбец по самому широкому значению, но не уже названия столбца. Работает в таблицах вкладок (История, автозагрузка, службы, журнал и др.), в «Процессах» и в блоке процессов «Мониторинга».
+- **Убраны кнопки «Отчёт»**: кнопки и пункты отчётов удалены из «Ускорения», «Паспорта ПК», «Скрытых мест», «Игр» и палитры команд; отчёт после игры больше не создаётся. «Чёрный ящик» и отчёт «После обновления Windows» остались.
+
+**EN**
+- **Quick fixes**: 10 actions added (now 33); Fixes are split into categories shown as separate buttons with counters: All, Network, Internet, System, Disks, Memory, Shell, Sound and devices. Column widths and autofit are remembered separately for each category. New actions: reset browser proxy, DNS to automatic, restart DNS Client, reset Windows Firewall, restore default power plans, automatic page file, clear Delivery Optimization cache and Temp folder, restart Start menu and search, scan for hardware changes. “Restart Explorer” now mentions that it helps restore the clipboard.
+- **Column autofit**: double-clicking a header border fits the column to its widest value, never narrower than the header. Works in tab tables (History, Startup, Services, Journal, etc.), in Processes and in the Monitor top-processes block.
+- **Report buttons removed**: report buttons and menu items are gone from Boost, PC passport, Hidden places, Games and the command palette; the post-game report is no longer generated. The Black box and the “After Windows update” report remain.
+
 ## 2.0.3 — 2026-12-28
 
 Три новые возможности: кто ест сеть, акцентные палитры и разбор скрытых мест автозапуска.

@@ -49,6 +49,16 @@ namespace SysWidget
 
         readonly Dictionary<Key, FormattedText> _map = new Dictionary<Key, FormattedText>();
 
+        /// <summary>Естественная ширина строки без обрезки (для автоподбора ширины столбца по двойному щелчку).</summary>
+        public double Measure(string s, double size, Typeface tf, double dpi)
+        {
+            if (string.IsNullOrEmpty(s)) return 0;
+            FormattedText ft = new FormattedText(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, tf, size, Brushes.Black, dpi);
+            ft.MaxTextWidth = 100000;
+            ft.MaxLineCount = 1;
+            return ft.WidthIncludingTrailingWhitespace;
+        }
+
         public FormattedText Get(string s, double size, Brush b, Typeface tf, double maxW, bool right, double dpi, double maxH)
         {
             var k = new Key { S = s ?? "", B = b, Tf = tf, Size = size, W = maxW, Dpi = dpi, Right = right };

@@ -505,6 +505,60 @@ namespace SysWidget
             ColumnStore.Set(_key, w);
         }
 
+        /// <summary>Текст ячейки столбца c для строки it — так же, как его рисует DrawCell.</summary>
+        string CellText(ProcItem it, int c)
+        {
+            ProcRow r = it.R;
+            switch (c)
+            {
+                case 0: return r.Name;
+                case 1: return r.Product;
+                case 2: return r.Denied || r.Path.Length == 0 ? (r.Denied ? "?" : "") : r.Risk + "%";
+                case 3: return r.Autostart;
+                case 4: return r.Cpu < 0 ? "—" : r.Cpu < 0.05 ? "0" : r.Cpu.ToString("0.0", CultureInfo.CurrentCulture);
+                case 5: return Mem(r.WsMb);
+                case 6: return r.IoMBs < 0 ? "—" : r.IoMBs < 0.05 ? "0" : r.IoMBs.ToString("0.0", CultureInfo.CurrentCulture);
+                case 7: return r.Conns > 0 ? r.Conns.ToString(CultureInfo.InvariantCulture) : "0";
+                case 8: return r.NetBps < 0 ? "—" : Rate(r.NetBps);
+                case 9: return r.Pid >= 0 ? r.Pid.ToString(CultureInfo.InvariantCulture) : "";
+                case 10: return r.Company;
+                default: return r.Path;
+            }
+        }
+
+        /// <summary>
+        /// Двойной щелчок по границе заголовка: ширина по самому широкому значению столбца,
+        /// но не уже названия столбца (заголовок тоже учитывается).
+        /// </summary>
+        void AutoFitColumn(int c)
+        {
+            if (c < 0 || c >= _cols.Length) return;
+            FreezeWidths();
+            Col col = _cols[c];
+            double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            double size = Theme.Fs(9.5);
+            string head = col.Title + (c == _sortCol ? (_desc ? " ▼" : " ▲") : "");
+            double w = _ftc.Measure(head, size, _tfBold, dpi) + 12;
+            var seen = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (ProcItem it in _view)
+            {
+                string s = CellText(it, c);
+                if (string.IsNullOrEmpty(s)) continue;
+                bool bold = c == 2 || (c == 0 && (it.R.HasWindow || it.Group));
+                double tw;
+                string k = (bold ? "b" : "n") + s;
+                if (!seen.TryGetValue(k, out tw)) { tw = _ftc.Measure(s, size, bold ? _tfBold : _tf, dpi); seen[k] = tw; }
+                // у столбца «Процесс» слева ещё стрелка раскрытия, иконка и отступ уровня дерева
+                double need = tw + 12 + (c == 0 ? 33 + it.Level * Indent : 0);
+                if (need > w) w = need;
+            }
+            col.Width = Math.Max(col.Min, Math.Ceiling(w));
+            ClampScroll();
+            InvalidateVisual();
+            SaveWidths();
+            if (ScrollChanged != null) ScrollChanged();
+        }
+
         /// <summary>Вернуть ширины по умолчанию (правый щелчок по заголовку).</summary>
         void ResetWidths()
         {
@@ -832,6 +886,7 @@ namespace SysWidget
                 int edge = EdgeAt(p.X);
                 if (edge >= 0)
                 {
+                    if (e.ClickCount == 2) { AutoFitColumn(edge); e.Handled = true; return; }
                     _resizeCol = edge;
                     _resizeStartX = p.X;
                     FreezeWidths();

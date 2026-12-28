@@ -276,8 +276,6 @@ namespace SysWidget
             {
                 m.Items.Add(MenuEntry(Lang.S("Ускорить ПК (безопасно)", "Boost PC (safe)"), delegate { OptBoost(); }));
                 m.Items.Add(MenuEntry(Lang.S("Отсканировать заново", "Scan again"), delegate { OptScan(false); }));
-                m.Items.Add(new Separator());
-                m.Items.Add(MenuEntry(Lang.S("Отчёт об оптимизации", "Optimization report"), delegate { OptShowReport(); }));
             }
         }
 

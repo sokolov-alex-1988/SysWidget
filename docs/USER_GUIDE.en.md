@@ -25,7 +25,7 @@ The script downloads the latest release, verifies its SHA-256, unpacks to `%LOCA
 
 ### Manually / portable
 
-1. Download `SysWidget-2.0.3-portable.zip` from Releases.
+1. Download `SysWidget-2.0.4-portable.zip` from Releases.
 2. Unpack into any writable folder (not `Program Files`).
 3. Run `SysWidget.exe`. If SmartScreen appears, choose “More info” → “Run anyway” (the file is not code-signed).
 4. To keep settings next to the exe (USB stick), create an empty `portable.flag` file beside it.
@@ -59,7 +59,7 @@ By default `%LOCALAPPDATA%\SysWidget`; in portable mode — next to the exe. Set
 
 Top menu: File, View, Actions, Tools, Help. Below it are one-word section tabs with one-word sub-tabs: Processes, Startup (Startup, Services, Scheduler), Actions (Boost, Fixes, Games, Autopilot, Undo), Diagnostics (Logs, Checks, Disks, Updates, Apps, Drivers, Devices, Battery, Tools), Network, History (Load, Journal).
 
-Any table can be saved as CSV or copied; column widths are remembered. `Ctrl+K` opens the command palette with fuzzy search, history and actions on processes, services, tasks and startup entries.
+Any table can be saved as CSV or copied; column widths are remembered. Drag a header border to resize a column; double-click it to fit the column to its widest value (never narrower than the header). `Ctrl+K` opens the command palette with fuzzy search, history and actions on processes, services, tasks and startup entries.
 
 ### 1. Monitor
 
@@ -74,16 +74,16 @@ Table with icon, product, risk bar (click for reasons), startup, CPU, RAM, disk,
 
 ### 3. Startup
 
-- **Startup entries** — registry Run keys, Startup folders, scheduled tasks and third-party services, with impact, risk and signature. Disable/enable without deleting; delay start (10 s … 5 min; the widget must be set to run at sign-in for registry/folder entries); alert about new entries; **Hidden places…** read-only window (IFEO, AppInit_DLLs, Winlogon, WMI subscriptions, RunOnce, Explorer add-ons) with a risk score and “Why” per entry, “All / Suspicious / Show ignored” filters, “Ignore / Restore” (stored in `hidden-ignore.txt`, ignored entries are excluded from the PC health summary), “Copy report” and “Save…”.
+- **Startup entries** — registry Run keys, Startup folders, scheduled tasks and third-party services, with impact, risk and signature. Disable/enable without deleting; delay start (10 s … 5 min; the widget must be set to run at sign-in for registry/folder entries); alert about new entries; **Hidden places…** read-only window (IFEO, AppInit_DLLs, Winlogon, WMI subscriptions, RunOnce, Explorer add-ons) with a risk score and “Why” per entry, “All / Suspicious / Show ignored” filters and “Ignore / Restore” (stored in `hidden-ignore.txt`, ignored entries are excluded from the PC health summary).
 - **Speed up boot…** — wizard: Windows boot-time history from the Diagnostics-Performance log, batch delayed start for third-party programs, tasks and services (15 s … 2 min), disabling noticeable startup entries, and a reversible Fast Startup switch. Nothing changes without confirmation; every change goes to Actions → Checkpoints & undo → Undo.
 - **Services** — start/stop/restart, startup type including delayed auto-start.
 - **Scheduler** — all Windows tasks: run, stop, enable, disable.
 
 ### 4. Actions
 
-- **Boost** — 0–100 PC score, problem table with fixes, “Boost PC” safe pass (caches, memory, high-performance plan) with a before → after report, “Running now” chips.
-- **Fixes** — 23 confirmed actions: DNS cache, IP renew, Winsock, TCP/IP, ARP, WinHTTP proxy, adapter restart, sfc, DISM, time sync, Windows Update reset, chkdsk /f, TRIM/optimize, memory check, Explorer/printer/icon and font cache/Store cache/search/audio/Bluetooth restarts.
-- **Games** — “Before playing” checklist (display refresh rate, power plan, free RAM/disk, CPU frequency, AC power, background programs, overlays and recording); “Prepare for game”; reversible switches for Game DVR, Windows Game Mode and HAGS; switches for quiet in fullscreen and the Game profile in fullscreen; Game profile options; **Post-game report** after leaving a fullscreen game.
+- **Boost** — 0–100 PC score, problem table with fixes, “Boost PC” safe pass (caches, memory, high-performance plan) with a before → after score notification, “Running now” chips.
+- **Fixes** — 33 confirmed actions with category buttons above the table (All, Network, Internet, System, Disks, Memory, Shell, Sound and devices; column widths are remembered per category): DNS cache, IP renew, Winsock, TCP/IP, ARP, WinHTTP proxy, adapter restart, browser proxy reset, DNS to automatic, DNS Client restart, firewall reset, sfc, DISM, time sync, Windows Update reset, power plans restore, chkdsk /f, TRIM/optimize, memory check, automatic page file, Delivery Optimization cache cleanup, Temp folder cleanup, Explorer/printer/icon and font cache/Store cache/search/Start menu and search/audio/Bluetooth restarts, hardware rescan.
+- **Games** — “Before playing” checklist (display refresh rate, power plan, free RAM/disk, CPU frequency, AC power, background programs, overlays and recording); “Prepare for game”; reversible switches for Game DVR, Windows Game Mode and HAGS; switches for quiet in fullscreen and the Game profile in fullscreen; Game profile options.
 - **Autopilot** — automation “condition (or two conditions AND/OR) → action” with schedule and daily limit, rule suggestions from repeated manual actions, profiles Work / Game / Quiet / Economy, program rules (priority, CPU/RAM limits), quarantine.
 - **Undo** — state checkpoints and diff/restore; System changes (new services, startup, tasks, firewall rules, drivers; “After Windows update” button); Install watch (snapshot before installation and what appeared); Undo journal of reversible changes (services, startup, tasks, power plan, rules, firewall, start delay).
 
@@ -96,7 +96,7 @@ Logs:
 
 Checks:
 - **PC health** — “is everything OK” summary of 11 checks: updates, free space, disk health, startup items, 24 h system errors, uptime, memory leaks, restart pending, protection (firewall and antivirus), CPU temperature (Windows ACPI sensor; “sensor unavailable” if absent) and battery (charge and AC/battery state; desktops show “no battery”). Double-click a row to open the section that owns the check.
-- **PC passport** — hardware and Windows summary with HTML/text report; personal data (PC name, user, serial numbers, IP, MAC) can be hidden.
+- **PC passport** — hardware and Windows summary.
 - **Security check** — 17 checks with a traffic-light verdict and advice (firewall, antivirus, updates, UAC, Secure Boot, TPM, BitLocker, RDP, SMBv1, auto-logon, guest account, open ports, hosts, proxy, DNS, hidden startup locations).
 
 Disks:

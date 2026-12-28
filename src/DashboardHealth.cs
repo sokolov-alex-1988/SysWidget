@@ -70,6 +70,7 @@ namespace SysWidget
         double[] _topDefW;                                      // ширины столбцов по умолчанию (0 — растягиваемый столбец)
         double[] _topColW;                                      // ширины, подогнанные пользователем; null — по умолчанию
         string _topColKey;                                      // ключ сохранения ширин столбцов
+        string[] _topColTitles;                                 // названия столбцов блока (для автоподбора ширины)
         bool _topConsole;                                       // блок построен в теме «Консоль» (есть колонка мини-графика)
         int _topDragCol = -1;                                   // какой столбец сейчас тянут за границу
         double _topDragX;
@@ -203,6 +204,7 @@ namespace SysWidget
             var keyTitles = new List<string>();
             keyTitles.Add(console ? "monitor-proc-console" : "monitor-proc");
             for (int i = 0; i < colTitles.Count; i++) keyTitles.Add(colTitles[i]);
+            _topColTitles = colTitles.ToArray();
             _topColKey = ColumnStore.KeyOf(keyTitles);
             double[] savedCols = ColumnStore.Get(_topColKey);
             if (savedCols != null && savedCols.Length == colW.Length)
@@ -241,8 +243,8 @@ namespace SysWidget
                 sep.Background = Theme.B(Theme.StrokeStrong);
                 sep.HorizontalAlignment = HorizontalAlignment.Center;
                 hnd.Child = sep;
-                Theme.SetTip(hnd, Lang.S("Потяните — изменить ширину столбца (двойной щелчок — сброс)",
-                                         "Drag to resize the column (double-click to reset)"));
+                Theme.SetTip(hnd, Lang.S("Потяните — изменить ширину столбца (двойной щелчок — по содержимому)",
+                                         "Drag to resize the column (double-click to fit content)"));
                 hnd.MouseEnter += delegate { if (_topDragCol < 0) TopHandleHot(hnd, true); };
                 hnd.MouseLeave += delegate { if (_topDragCol != ci) TopHandleHot(hnd, false); };
                 hnd.MouseLeftButtonDown += delegate(object s, MouseButtonEventArgs e) { TopColBegin(ci, hnd, e); };
@@ -373,14 +375,66 @@ namespace SysWidget
             hnd.Background = hot ? Theme.B(Theme.BtnHover) : Brushes.Transparent;
         }
 
+        /// <summary>Текст ячейки блока процессов — так же, как его ставит BindTopRow.</summary>
+        string TopCellText(ProcessInfo x, int c)
+        {
+            switch (c)
+            {
+                case 0: return x.Pids != null && x.Pids.Count > 0 ? x.Pids[0].ToString(Inv) : "—";
+                case 1: return (x.Name ?? "") + (x.Count > 1 ? " ×" + x.Count : "");
+                case 2: return x.Command.Length > 0 ? x.Command : "—";
+                case 3: return x.User.Length > 0 ? x.User : "—";
+                case 4: return ShortRamText(x.RamMb);
+                case 5: return _topConsole ? "" : string.Format(Inv, "{0:0.0}%", x.Cpu);
+                default: return string.Format(Inv, "{0:0.0}%", x.Cpu);
+            }
+        }
+
+        /// <summary>
+        /// Двойной щелчок по границе столбца: ширина по самому широкому значению,
+        /// но не уже названия столбца (и не шире оставшегося места в таблице).
+        /// </summary>
+        void AutoFitTopCol(int col)
+        {
+            if (_topHeadGrid == null || _topDefW == null || _topColTitles == null) return;
+            if (col < 0 || col >= _topDefW.Length) return;
+            FreezeTopCols();
+            if (_topColW == null || col >= _topColW.Length) return;
+            var tf = new Typeface(new FontFamily(Theme.FontUi), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+            double dpi = VisualTreeHelper.GetDpi(_topHeadGrid).PixelsPerDip;
+            double size = Theme.Fs(10.5);
+            var ftc = new FtCache();
+            // поля: у левых столбцов (программа, команда, пользователь) 8 слева и 4 справа, у остальных — 5 справа
+            bool left = col == 1 || col == 2 || col == 3;
+            double pad = left ? 16 : 11;
+            double w = ftc.Measure(col < _topColTitles.Length ? _topColTitles[col] : "", size, tf, dpi) + pad;
+            var seen = new Dictionary<string, double>(StringComparer.Ordinal);
+            foreach (ProcessInfo x in _topList)
+            {
+                string s = TopCellText(x, col);
+                if (string.IsNullOrEmpty(s)) continue;
+                double tw;
+                if (!seen.TryGetValue(s, out tw)) { tw = ftc.Measure(s, size, tf, dpi); seen[s] = tw; }
+                if (tw + pad > w) w = tw + pad;
+            }
+            double minW = TopColMin(col);
+            double sum = 0;
+            for (int i = 0; i < _topColW.Length; i++) sum += _topColW[i];
+            double others = sum - _topColW[col];
+            double avail = _topHeadGrid.ActualWidth;
+            double maxW = avail <= 0 ? minW + 2000 : Math.Max(minW, avail - others);
+            w = Math.Max(minW, Math.Min(maxW, Math.Ceiling(w)));
+            _topColW[col] = w;
+            SetTopColWidth(col, w);
+            if (_topColKey != null) ColumnStore.Set(_topColKey, _topColW);
+        }
+
         void TopColBegin(int col, Border hnd, MouseButtonEventArgs e)
         {
             if (e.ClickCount == 2)
             {
-                // двойной щелчок по границе — вернуть ширины по умолчанию
-                _topColW = null;
-                if (_topColKey != null) ColumnStore.Remove(_topColKey);
-                ApplyTopColWidthsAll();
+                // двойной щелчок по границе — подогнать столбец по содержимому
+                AutoFitTopCol(col);
                 e.Handled = true;
                 return;
             }
