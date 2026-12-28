@@ -274,6 +274,7 @@ namespace SysWidget
             var frame = new Border();
             frame.BorderBrush = Theme.B(cFrame);
             frame.BorderThickness = new Thickness(FrameEdge);
+            frame.CornerRadius = new CornerRadius(Theme.RadiusCard);      // как у компактной карточки
             frame.Background = Vertical(cWinTop, cWinBottom);
 
             // Windows 11: линию DWM красим в тот же цвет, что и собственную рамку; скруглений нет —
@@ -287,9 +288,9 @@ namespace SysWidget
                 int r = (int)Math.Round(stroke.R * a + bg.R * (1 - a));
                 int g = (int)Math.Round(stroke.G * a + bg.G * (1 - a));
                 int bl = (int)Math.Round(stroke.B * a + bg.B * (1 - a));
-                // без скругления (DWMWCP_DONOTROUND) и с цветной рамкой
+                // уголки окна скруглены, как у компактной карточки (DWMWCP_ROUNDSMALL), и цветная рамка
                 IntPtr hw = new WindowInteropHelper(_win).Handle;
-                Native.RoundCorners(hw, r | (g << 8) | (bl << 16));
+                Native.RoundCorners(hw, r | (g << 8) | (bl << 16), 3);
 
                 // размеры окна при разворачивании на весь экран задаём сами (см. MaxHook)
                 HwndSource src = HwndSource.FromHwnd(new WindowInteropHelper(_win).Handle);
@@ -450,9 +451,11 @@ namespace SysWidget
                 {
                     frame.Margin = new Thickness(0);
                     frame.BorderThickness = new Thickness(FrameEdge);      // в обычном окне рамка по периметру видна
+                    frame.CornerRadius = new CornerRadius(Theme.RadiusCard);
                     return;
                 }
                 frame.BorderThickness = new Thickness(0);      // развёрнуто на весь экран — рамка не нужна
+                frame.CornerRadius = new CornerRadius(0);
                 _win.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, (Action)delegate
                 {
                     try

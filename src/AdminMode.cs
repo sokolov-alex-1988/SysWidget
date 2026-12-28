@@ -104,20 +104,14 @@ namespace SysWidget
         {
             try
             {
-                var psi = new ProcessStartInfo(Schtasks, "/Query /TN \"" + TaskName + "\" /XML");
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                psi.RedirectStandardOutput = true;
-                using (Process p = Process.Start(psi))
-                {
-                    string xml = p.StandardOutput.ReadToEnd();
-                    if (!p.WaitForExit(15000)) return null;
-                    int a = xml.IndexOf("<Command>", StringComparison.OrdinalIgnoreCase);
-                    int b = xml.IndexOf("</Command>", StringComparison.OrdinalIgnoreCase);
-                    if (a < 0 || b <= a) return null;
-                    string raw = xml.Substring(a + 9, b - a - 9).Trim();
-                    return System.Net.WebUtility.HtmlDecode(raw);
-                }
+                string xml, errOut;
+                int code = Utils.RunProcess(Schtasks, "/Query /TN \"" + TaskName + "\" /XML", 15000, out xml, out errOut);
+                if (code == -2) return null;
+                int a = xml.IndexOf("<Command>", StringComparison.OrdinalIgnoreCase);
+                int b = xml.IndexOf("</Command>", StringComparison.OrdinalIgnoreCase);
+                if (a < 0 || b <= a) return null;
+                string raw = xml.Substring(a + 9, b - a - 9).Trim();
+                return System.Net.WebUtility.HtmlDecode(raw);
             }
             catch (Exception ex)
             {
@@ -154,7 +148,7 @@ namespace SysWidget
                 + "    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>\r\n"
                 + "    <Priority>7</Priority>\r\n"
                 + "  </Settings>\r\n"
-                + "  <Actions Context=\"Author\"><Exec><Command>" + cmd + "</Command><Arguments>--restart</Arguments><WorkingDirectory>" + dir + "</WorkingDirectory></Exec></Actions>\r\n"
+                + "  <Actions Context=\"Author\"><Exec><Command>" + cmd + "</Command><Arguments>--restart " + FromTaskArg + "</Arguments><WorkingDirectory>" + dir + "</WorkingDirectory></Exec></Actions>\r\n"
                 + "</Task>\r\n";
         }
 
@@ -206,6 +200,9 @@ namespace SysWidget
 
         /// <summary>Аргумент повышенного экземпляра, который создаёт задачу (см. TaskCli).</summary>
         public const string TaskCliArg = "--admin-task";
+
+        /// <summary>Метка запуска из задачи планировщика: повышенный экземпляр перепроверяет ACL папки программы.</summary>
+        public const string FromTaskArg = "--from-task";
 
         /// <summary>Создать задачу (покажет запрос UAC). Пустая строка — успех, иначе причина. Вызывать из фонового потока.</summary>
         public static string Enable()

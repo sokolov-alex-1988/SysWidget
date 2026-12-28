@@ -211,8 +211,11 @@ namespace SysWidget
 
                     string name = p.ProcessName;
                     double mem = p.WorkingSet64 / 1048576.0;
-                    string cmdPath = Light ? "" : ProcPath(pid);
-                    string userName = Light ? "" : ProcUser(pid);
+                    // защищённые процессы (антивирусы, EDR) не открываем вообще: самозащита считает любое
+                    // открытие процесса на запись подозрительным — путь и пользователя у них тоже не читаем
+                    bool sec = SecurityProcs.IsProtected(name);
+                    string cmdPath = Light || sec ? "" : ProcPath(pid);
+                    string userName = Light || sec ? "" : ProcUser(pid);
 
                     double cpu = 0;
                     TimeSpan pt;
@@ -235,7 +238,7 @@ namespace SysWidget
                     ulong[] io;
                     // защищённые процессы не открываем: их самозащита считает это атакой,
                     // а I/O всё равно недоступен. PID 4 (System) тоже пропускаем.
-                    if (pid > 4 && !SecurityProcs.IsProtected(name) && TryIo(pid, out io))
+                    if (pid > 4 && !sec && TryIo(pid, out io))
                     {
                         nextIo[pid] = io;
                         ulong[] prevIo;

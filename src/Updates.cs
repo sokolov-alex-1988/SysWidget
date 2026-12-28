@@ -26,14 +26,15 @@ namespace SysWidget
     /// </summary>
     public static class Updates
     {
+        // volatile: списки пишутся фоновым потоком и читаются интерфейсом без блокировки
         /// <summary>Программные обновления Windows (без драйверов): то, что Центр обновления показывает в основном списке.</summary>
-        public static List<string> WinTitles = new List<string>();
+        public static volatile List<string> WinTitles = new List<string>();
         /// <summary>Необязательные драйверы: Центр обновления прячет их в «Дополнительных параметрах».</summary>
-        public static List<string> WinDrivers = new List<string>();
-        public static List<AppUpdate> Apps = new List<AppUpdate>();
+        public static volatile List<string> WinDrivers = new List<string>();
+        public static volatile List<AppUpdate> Apps = new List<AppUpdate>();
         /// <summary>Размер загрузки в байтах по тем же индексам, что WinTitles и WinDrivers (0 — Windows не сообщила). У программ (winget) размера нет.</summary>
-        public static List<long> WinSizes = new List<long>(), WinDriverSizes = new List<long>();
-        public static string WinError = "", AppError = "";
+        public static volatile List<long> WinSizes = new List<long>(), WinDriverSizes = new List<long>();
+        public static volatile string WinError = "", AppError = "";
         public static DateTime Checked = DateTime.MinValue;
         public static volatile bool Busy;
 

@@ -457,13 +457,20 @@ namespace SysWidget
             InvalidateVisual();
         }
 
+        /// <summary>Сколько столбиков точек помещается в ширину w (те же шаг и размер точки, что в OnRender).</summary>
+        public static int ColumnsFor(double w)
+        {
+            if (w < 4) return 0;
+            return Math.Max(1, (int)Math.Floor((w - 1.7) / 3.0) + 1);
+        }
+
         protected override void OnRender(DrawingContext dc)
         {
             double w = ActualWidth, h = ActualHeight;
             if (w < 4 || h < 2 || _v.Length == 0) return;
             const double px = 3.0, py = 2.7, dot = 1.7;
             int rows = Math.Max(1, (int)Math.Floor((h - dot) / py) + 1);
-            int cols = Math.Max(1, (int)Math.Floor((w - dot) / px) + 1);
+            int cols = Math.Max(1, ColumnsFor(w));
             const int Buckets = 5;
             var geos = new StreamGeometry[Buckets];
             var ctxs = new StreamGeometryContext[Buckets];
@@ -507,10 +514,20 @@ namespace SysWidget
     /// <summary>Кольцо последних значений для мини-графиков (ядра, процессы).</summary>
     public sealed class SparkRing
     {
-        readonly double[] _b;
+        double[] _b;
         int _n;
 
         public SparkRing(int cap) { _b = new double[Math.Max(2, cap)]; }
+
+        /// <summary>Увеличить ёмкость, сохранив накопленные значения (для расширяемых столбиков графика).</summary>
+        public void EnsureCapacity(int cap)
+        {
+            cap = Math.Max(2, cap);
+            if (cap <= _b.Length) return;
+            var nb = new double[cap];
+            Array.Copy(_b, 0, nb, 0, _n);
+            _b = nb;
+        }
 
         public void Add(double v)
         {

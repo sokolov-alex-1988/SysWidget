@@ -353,22 +353,10 @@ namespace SysWidget
 
         static int Sc(string args)
         {
-            try
-            {
-                var psi = new ProcessStartInfo("sc.exe", args);
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                psi.RedirectStandardOutput = true;
-                psi.RedirectStandardError = true;
-                using (Process p = Process.Start(psi))
-                {
-                    p.StandardOutput.ReadToEnd();
-                    p.StandardError.ReadToEnd();
-                    if (!p.WaitForExit(40000)) { try { p.Kill(); } catch { } return -1; }
-                    return p.ExitCode;
-                }
-            }
-            catch (Exception ex) { ErrorLog.Write("checkpoint sc", ex); return -1; }
+            string o, e;
+            int code = Utils.RunProcess("sc.exe", args, 40000, out o, out e);
+            if (code == -1) ErrorLog.Write("checkpoint sc", new Exception("sc.exe не запустился"));
+            return code;
         }
 
         /// <summary>Откатить выбранные различия к состоянию чекпоинта. Пустая строка — успех.</summary>

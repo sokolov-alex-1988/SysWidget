@@ -117,6 +117,7 @@ namespace SysWidget
             box.FontSize = Theme.Fs(11);
             box.Padding = new Thickness(12, 10, 12, 10);
             box.Margin = new Thickness(2, 2, 2, 0);
+            box.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), SettingsWindow.ScrollBarStyle());
             Grid.SetRow(box, 1);
             grid.Children.Add(box);
 

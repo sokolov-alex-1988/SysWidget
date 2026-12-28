@@ -472,10 +472,14 @@ namespace SysWidget
             }
             try
             {
-                var psi = new ProcessStartInfo(dlg.FileName);
-                psi.UseShellExecute = true;
-                psi.WorkingDirectory = Path.GetDirectoryName(dlg.FileName);
-                Process.Start(psi);
+                // установщик открывается через проводник — с правами обычного пользователя; если ему нужны права,
+                // Windows покажет свой запрос UAC (иначе он унаследовал бы админ-токен виджета молча)
+                string err = Utils.OpenViaExplorer(dlg.FileName);
+                if (err.Length > 0)
+                {
+                    DarkDialog.Show(_win, err, CheckCaption, MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
                 InstallWatch.Note = Lang.S("Установщик запущен: ", "Installer started: ") + Path.GetFileName(dlg.FileName)
                     + Lang.S(". После установки нажмите «Сравнить и показать».", ". After installation press “Compare and show”.");
             }

@@ -302,8 +302,7 @@ namespace SysWidget
             {
                 s = Lang.S("Соединений в журнале: ", "Connections in the log: ") + _nj.AllCount;
                 if (_nj.ViewCount != _nj.AllCount) s += Lang.S("  (показано ", "  (shown ") + _nj.ViewCount + ")";
-                int fresh = 0;
-                foreach (object o in NetLog.FlowSnapshot().ConvertAll<object>(delegate(FlowRow f) { return (object)f; })) if (((FlowRow)o).NewProc) fresh++;
+                int fresh = NetLog.CountNewProcs();
                 s += "     " + Lang.S("новых процессов: ", "new processes: ") + fresh;
             }
             else if (_nd != null)

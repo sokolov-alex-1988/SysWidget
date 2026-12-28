@@ -49,26 +49,10 @@ namespace SysWidget
         /// <summary>Запуск sc.exe с ожиданием; код выхода, −1 — не запустился, −2 — не дождались.</summary>
         public static int RunSc(string args, int timeoutMs)
         {
-            try
-            {
-                var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe"), args);
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                psi.RedirectStandardOutput = true;
-                psi.RedirectStandardError = true;
-                using (Process p = Process.Start(psi))
-                {
-                    p.StandardOutput.ReadToEnd();
-                    p.StandardError.ReadToEnd();
-                    if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } return -2; }
-                    return p.ExitCode;
-                }
-            }
-            catch (Exception ex)
-            {
-                ErrorLog.Write("sc " + args, ex);
-                return -1;
-            }
+            string o, e;
+            int code = Utils.RunProcess(Path.Combine(Environment.SystemDirectory, "sc.exe"), args, timeoutMs, out o, out e);
+            if (code == -1) ErrorLog.Write("sc " + args, new Exception("sc.exe не запустился"));
+            return code;
         }
 
         public static int StopService(string name) { return RunSc("stop \"" + name + "\"", 20000); }

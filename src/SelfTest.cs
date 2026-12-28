@@ -332,9 +332,8 @@ namespace SysWidget
             File.WriteAllText(Path.Combine(target, "keep.txt"), "keep");
             File.WriteAllText(Path.Combine(app, "app-file.bin"), "x");
             // junction на папку вне данных (как у пользователя: ссылка на рабочую папку)
-            var psi = new ProcessStartInfo("cmd.exe", "/c mklink /J \"" + Path.Combine(data, "link") + "\" \"" + target + "\"");
-            psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
-            using (Process p = Process.Start(psi)) { p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd(); p.WaitForExit(10000); }
+            string jOut, jErr;
+            Utils.RunProcess("cmd.exe", "/c mklink /J \"" + Path.Combine(data, "link") + "\" \"" + target + "\"", 10000, out jOut, out jErr);
             bool junction = Directory.Exists(Path.Combine(data, "link"));
             sb.AppendLine("junction=" + junction);
 
@@ -980,9 +979,8 @@ namespace SysWidget
             catch (Exception ex) { sb.AppendLine("curl: " + ex.Message); }
             try
             {
-                var ns = new ProcessStartInfo("nslookup.exe", "-timeout=2 sysinternals.com 1.1.1.1");
-                ns.CreateNoWindow = true; ns.UseShellExecute = false; ns.RedirectStandardOutput = true;
-                using (Process p = Process.Start(ns)) { p.StandardOutput.ReadToEnd(); p.WaitForExit(8000); }
+                string nsOut, nsErr;
+                Utils.RunProcess("nslookup.exe", "-timeout=2 sysinternals.com 1.1.1.1", 8000, out nsOut, out nsErr);
             }
             catch (Exception ex) { sb.AppendLine("nslookup: " + ex.Message); }
             Thread.Sleep(2500);

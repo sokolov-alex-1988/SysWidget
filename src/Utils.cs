@@ -106,7 +106,7 @@ namespace SysWidget
                 sc.Save();
                 Process.Start("explorer.exe", "\"" + lnk + "\"");
                 string tmp = lnk;
-                var th = new System.Threading.Thread(delegate() { System.Threading.Thread.Sleep(20000); try { File.Delete(tmp); } catch { } });
+                var th = new System.Threading.Thread(delegate() { System.Threading.Thread.Sleep(10000); try { File.Delete(tmp); } catch { } });
                 th.IsBackground = true;
                 th.Start();
                 return "";
@@ -115,6 +115,63 @@ namespace SysWidget
             {
                 try { File.Delete(lnk); } catch { }
                 ErrorLog.Write("start program unelevated", ex);
+                return ex.Message;
+            }
+        }
+
+        /// <summary>
+        /// Запустить консольную программу и дождаться её выхода: вывод и ошибки читаются в фоновых
+        /// потоках, поэтому большой вывод не блокирует WaitForExit и таймаут настоящий.
+        /// Возвращает код выхода; −1 — не запустилась, −2 — не дождались за timeoutMs (процесс завершён).
+        /// </summary>
+        public static int RunProcess(string exe, string args, int timeoutMs, out string stdout, out string stderr)
+        {
+            stdout = ""; stderr = "";
+            try
+            {
+                var psi = new ProcessStartInfo(exe, args);
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                psi.RedirectStandardOutput = true;
+                psi.RedirectStandardError = true;
+                using (Process p = Process.Start(psi))
+                {
+                    if (p == null) return -1;
+                    string o = "", e = "";
+                    var r1 = new System.Threading.Thread(delegate() { try { o = p.StandardOutput.ReadToEnd(); } catch { } });
+                    var r2 = new System.Threading.Thread(delegate() { try { e = p.StandardError.ReadToEnd(); } catch { } });
+                    r1.IsBackground = true; r2.IsBackground = true;
+                    r1.Start(); r2.Start();
+                    if (!p.WaitForExit(timeoutMs))
+                    {
+                        try { p.Kill(); } catch { }
+                        r1.Join(1000); r2.Join(1000);
+                        stdout = o; stderr = e;
+                        return -2;
+                    }
+                    r1.Join(3000); r2.Join(3000);
+                    stdout = o; stderr = e;
+                    return p.ExitCode;
+                }
+            }
+            catch (Exception ex) { ErrorLog.Write("run " + exe, ex); return -1; }
+        }
+
+        /// <summary>
+        /// Открыть файл (exe, msi) через проводник: он работает с правами обычного пользователя,
+        /// поэтому программа не унаследует права администратора виджета. Пустая строка — успех.
+        /// </summary>
+        public static string OpenViaExplorer(string file)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(file) || !File.Exists(file)) return Lang.S("файл не найден: ", "file not found: ") + file;
+                Process.Start("explorer.exe", "\"" + file + "\"");
+                return "";
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("open via explorer", ex);
                 return ex.Message;
             }
         }

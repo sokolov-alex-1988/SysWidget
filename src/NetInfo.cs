@@ -383,17 +383,11 @@ namespace SysWidget
 
             try
             {
-                var psi = new ProcessStartInfo("netsh.exe", "wlan show interfaces");
-                psi.UseShellExecute = false;
-                psi.CreateNoWindow = true;
-                psi.RedirectStandardOutput = true;
-                using (Process p = Process.Start(psi))
-                {
-                    string output = p.StandardOutput.ReadToEnd();
-                    if (!p.WaitForExit(3000)) { try { p.Kill(); } catch { } return _ssid; }
-                    Match m = Regex.Match(output, @"^\s*SSID\s*:\s*(.+?)\s*$", RegexOptions.Multiline);
-                    if (m.Success) _ssid = m.Groups[1].Value;
-                }
+                string output, errOut;
+                int code = Utils.RunProcess("netsh.exe", "wlan show interfaces", 3000, out output, out errOut);
+                if (code == -2) return _ssid;
+                Match m = Regex.Match(output ?? "", @"^\s*SSID\s*:\s*(.+?)\s*$", RegexOptions.Multiline);
+                if (m.Success) _ssid = m.Groups[1].Value;
             }
             catch { }
             return _ssid;

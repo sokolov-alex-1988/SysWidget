@@ -6,6 +6,10 @@
 # Либо задайте переменные окружения SIGN_PFX и SIGN_PASSWORD — тогда build.ps1 подпишет
 # собранный exe автоматически.
 #
+# Пароль PFX не передаётся в командную строку signtool (его видно в списке процессов):
+# сертификат импортируется во временное хранилище текущего пользователя, подпись идёт по
+# отпечатку (/sha1), после подписи сертификат из хранилища удаляется.
+#
 # Свой сертификат для личной машины (нужен только signtool из Windows SDK; без него
 # подпись сделать нечем — программа работает и без подписи, но Windows показывает
 # предупреждение «Windows защитила ваш компьютер»):
@@ -45,9 +49,26 @@ if (-not $signtool) {
 }
 if (-not $signtool) { throw 'signtool.exe не найден — установите Windows SDK (Signing Tools) или Visual Studio Build Tools.' }
 
-$sa = @('sign', '/fd', 'SHA256', '/f', $Pfx)
-if ($Password) { $sa += @('/p', $Password) }
-$sa += @('/tr', 'http://timestamp.digicert.com', '/td', 'SHA256', $Exe)
-& $signtool @sa
-if ($LASTEXITCODE -ne 0) { throw "signtool завершился с кодом $LASTEXITCODE" }
-Write-Host "Подписано: $Exe"
+$imported = @()
+try {
+    # Импорт PFX во временное хранилище пользователя: пароль остаётся в памяти скрипта,
+    # а signtool получает только отпечаток сертификата.
+    $importArgs = @{ FilePath = $Pfx; CertStoreLocation = 'Cert:\CurrentUser\My' }
+    if ($Password) {
+        $sec = ConvertTo-SecureString -String $Password -AsPlainText -Force
+        $importArgs['Password'] = $sec
+    }
+    $imported = @(Import-PfxCertificate @importArgs)
+    if ($imported.Count -eq 0) { throw 'Сертификат не импортирован.' }
+    foreach ($cert in $imported) {
+        $sa = @('sign', '/fd', 'SHA256', '/sha1', $cert.Thumbprint, '/tr', 'http://timestamp.digicert.com', '/td', 'SHA256', $Exe)
+        & $signtool @sa
+        if ($LASTEXITCODE -ne 0) { throw "signtool завершился с кодом $LASTEXITCODE" }
+    }
+    Write-Host "Подписано: $Exe"
+}
+finally {
+    foreach ($cert in $imported) {
+        try { Remove-Item -LiteralPath ('Cert:\CurrentUser\My\' + $cert.Thumbprint) -Force -ErrorAction SilentlyContinue } catch { }
+    }
+}

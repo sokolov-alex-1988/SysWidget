@@ -36,8 +36,11 @@ namespace SysWidget
                 _glow = g;
             }
             bool known = false;
-            for (int i = 0; i < _glowed.Count; i++)
-                if (ReferenceEquals(_glowed[i].Target, e)) { known = true; break; }
+            for (int i = _glowed.Count - 1; i >= 0; i--)
+            {
+                if (_glowed[i].Target == null) { _glowed.RemoveAt(i); continue; }
+                if (ReferenceEquals(_glowed[i].Target, e)) known = true;
+            }
             if (!known) _glowed.Add(new WeakReference(e));
             if (!_suspended) e.Effect = _glow;
         }

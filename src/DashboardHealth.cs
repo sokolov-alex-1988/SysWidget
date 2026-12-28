@@ -192,10 +192,17 @@ namespace SysWidget
             // колонки: Pid · Program · Command · User · Mem · [график ЦП] · Cpu%
             double[] colW = console ? new double[] { 46, 0, 150, 108, 56, 50, 48 } : new double[] { 46, 0, 150, 108, 60, 48 };      // 1 — звёздная колонка имени программы; 3 — «Пользователь:»
             _topDefW = colW;
-            string[] cols = { "PID", Lang.S("Программа:", "Program:"), Lang.S("Команда:", "Command:"), Lang.S("Пользователь:", "User:"), Lang.S("Память", "MemB"), "ЦП%" };
+            string[] baseCols = { "PID", Lang.S("Программа:", "Program:"), Lang.S("Команда:", "Command:"), Lang.S("Пользователь:", "User:"), Lang.S("Память", "MemB"), "ЦП%" };
+            var colTitles = new List<string>();
+            for (int i = 0; i < colW.Length; i++)
+            {
+                if (console && i == 5) colTitles.Add(Lang.S("График", "Graph"));      // мини-график ЦП процесса
+                else if (console) colTitles.Add(baseCols[i == 6 ? 5 : i]);
+                else colTitles.Add(baseCols[i]);
+            }
             var keyTitles = new List<string>();
             keyTitles.Add(console ? "monitor-proc-console" : "monitor-proc");
-            for (int i = 0; i < cols.Length; i++) keyTitles.Add(cols[i]);
+            for (int i = 0; i < colTitles.Count; i++) keyTitles.Add(colTitles[i]);
             _topColKey = ColumnStore.KeyOf(keyTitles);
             double[] savedCols = ColumnStore.Get(_topColKey);
             if (savedCols != null && savedCols.Length == colW.Length)
@@ -208,14 +215,15 @@ namespace SysWidget
             _topHeadGrid = head;
             for (int c = 0; c < colW.Length; c++)
                 head.ColumnDefinitions.Add(new ColumnDefinition { Width = TopColLen(c) });
-            for (int i = 0; i < cols.Length; i++)
+            for (int i = 0; i < colTitles.Count; i++)
             {
                 TextBlock h = Small(10.5, cMid);
-                h.Text = cols[i];
+                h.Text = colTitles[i];
                 if (i == 1 || i == 2 || i == 3) h.Margin = new Thickness(8, 0, 4, 0);
                 else { h.TextAlignment = TextAlignment.Right; h.Margin = new Thickness(0, 0, 5, 0); }
                 h.TextTrimming = TextTrimming.CharacterEllipsis;
-                Grid.SetColumn(h, console && i == 5 ? 6 : i);
+                if (console && i == 5) Theme.SetTip(h, Lang.S("Мини-график загрузки ЦП процесса: последние замеры, свежие справа", "Per-process CPU mini-chart: recent samples, newest on the right"));
+                Grid.SetColumn(h, i);
                 head.Children.Add(h);
             }
             // границы столбцов: видимая вертикальная черта в шапке; наведение и перетаскивание подсвечивают её акцентом
@@ -332,6 +340,12 @@ namespace SysWidget
             {
                 Grid g = _topPool[r].Grid;
                 if (col < g.ColumnDefinitions.Count) g.ColumnDefinitions[col].Width = new GridLength(w);
+            }
+            if (_topConsole && col == 5)
+            {
+                // столбец мини-графика расширили: кольца истории процессов тоже расширяем, чтобы график заполнял ширину
+                int cap = SparkCapacityForWidth(w - 6);
+                foreach (SparkRing ring in _topHist.Values) ring.EnsureCapacity(cap);
             }
         }
 

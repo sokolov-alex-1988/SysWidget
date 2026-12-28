@@ -111,22 +111,14 @@ namespace SysWidget
         {
             try
             {
-                var psi = new ProcessStartInfo("powercfg.exe", "-duplicatescheme " + HighPerfId.ToString());
-                psi.CreateNoWindow = true;
-                psi.UseShellExecute = false;
-                psi.RedirectStandardOutput = true;
-                psi.RedirectStandardError = true;
-                using (Process p = Process.Start(psi))
-                {
-                    string o = p.StandardOutput.ReadToEnd();
-                    string e = p.StandardError.ReadToEnd();
-                    if (!p.WaitForExit(8000)) { try { p.Kill(); } catch { } return "powercfg: timeout"; }
-                    if (p.ExitCode != 0) return (e.Length > 0 ? e : o).Trim();
-                    // «GUID схемы питания: xxxxxxxx-....  (Высокая производительность)»
-                    int i = o.IndexOf(':');
-                    Guid g;
-                    if (i >= 0 && o.Length >= i + 38 && Guid.TryParse(o.Substring(i + 1, 37).Trim(), out g)) Set(g);
-                }
+                string o, e;
+                int code = Utils.RunProcess("powercfg.exe", "-duplicatescheme " + HighPerfId.ToString(), 8000, out o, out e);
+                if (code == -2) return "powercfg: timeout";
+                if (code != 0) return (e.Length > 0 ? e : o).Trim();
+                // «GUID схемы питания: xxxxxxxx-....  (Высокая производительность)»
+                int i = o.IndexOf(':');
+                Guid g;
+                if (i >= 0 && o.Length >= i + 38 && Guid.TryParse(o.Substring(i + 1, 37).Trim(), out g)) Set(g);
                 return "";
             }
             catch (Exception ex) { ErrorLog.Write("power add", ex); return ex.Message; }

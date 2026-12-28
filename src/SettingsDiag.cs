@@ -190,21 +190,33 @@ namespace SysWidget
             }
         }
 
-        /// <summary>Тонкая тёмная полоса прокрутки вместо светлой системной.</summary>
+        /// <summary>Тонкая тёмная полоса прокрутки вместо светлой системной (вертикальная и горизонтальная).</summary>
         internal static Style ScrollBarStyle()
         {
             string empty = "<RepeatButton.Template><ControlTemplate TargetType='{x:Type RepeatButton}'><Border Background='Transparent'/></ControlTemplate></RepeatButton.Template>";
+            string thumb = "<Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='{x:Type Thumb}'>" +
+                "<Border CornerRadius='3' Background='" + Theme.TextMid + "' Opacity='0.45'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>";
+            string vTpl = "<ControlTemplate TargetType='{x:Type ScrollBar}'><Grid Background='Transparent'>" +
+                "<Track x:Name='PART_Track' Orientation='Vertical' IsDirectionReversed='True'>" +
+                "<Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.PageUpCommand' Focusable='False'>" + empty + "</RepeatButton></Track.DecreaseRepeatButton>" +
+                "<Track.IncreaseRepeatButton><RepeatButton Command='ScrollBar.PageDownCommand' Focusable='False'>" + empty + "</RepeatButton></Track.IncreaseRepeatButton>" +
+                thumb + "</Track></Grid></ControlTemplate>";
+            string hTpl = "<ControlTemplate TargetType='{x:Type ScrollBar}'><Grid Background='Transparent'>" +
+                "<Track x:Name='PART_Track' Orientation='Horizontal' IsDirectionReversed='False'>" +
+                "<Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.PageLeftCommand' Focusable='False'>" + empty + "</RepeatButton></Track.DecreaseRepeatButton>" +
+                "<Track.IncreaseRepeatButton><RepeatButton Command='ScrollBar.PageRightCommand' Focusable='False'>" + empty + "</RepeatButton></Track.IncreaseRepeatButton>" +
+                thumb + "</Track></Grid></ControlTemplate>";
             string xaml =
                 "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='{x:Type ScrollBar}'>" +
                 "<Setter Property='Width' Value='6'/><Setter Property='MinWidth' Value='6'/><Setter Property='Background' Value='Transparent'/>" +
                 "<Setter Property='Margin' Value='4,0,0,0'/>" +
-                "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='{x:Type ScrollBar}'><Grid Background='Transparent'>" +
-                "<Track x:Name='PART_Track' IsDirectionReversed='True'>" +
-                "<Track.DecreaseRepeatButton><RepeatButton Command='ScrollBar.PageUpCommand' Focusable='False'>" + empty + "</RepeatButton></Track.DecreaseRepeatButton>" +
-                "<Track.IncreaseRepeatButton><RepeatButton Command='ScrollBar.PageDownCommand' Focusable='False'>" + empty + "</RepeatButton></Track.IncreaseRepeatButton>" +
-                "<Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='{x:Type Thumb}'>" +
-                "<Border CornerRadius='3' Background='" + Theme.TextMid + "' Opacity='0.45'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>" +
-                "</Track></Grid></ControlTemplate></Setter.Value></Setter></Style>";
+                "<Setter Property='Template'><Setter.Value>" + vTpl + "</Setter.Value></Setter>" +
+                "<Style.Triggers><Trigger Property='Orientation' Value='Horizontal'>" +
+                "<Setter Property='Width' Value='Auto'/><Setter Property='MinWidth' Value='0'/>" +
+                "<Setter Property='Height' Value='6'/><Setter Property='MinHeight' Value='6'/>" +
+                "<Setter Property='Margin' Value='0,4,0,0'/>" +
+                "<Setter Property='Template'><Setter.Value>" + hTpl + "</Setter.Value></Setter>" +
+                "</Trigger></Style.Triggers></Style>";
             return (Style)System.Windows.Markup.XamlReader.Parse(xaml);
         }
     }

@@ -45,25 +45,48 @@ namespace SysWidget
         }
 
 
+        sealed class RelCounter
+        {
+            public int Temp = -1, Wear = -1;
+            public long Hours = -1, ReadErr = -1;
+        }
+
+        static long ToLong(object v)
+        {
+            try { return v == null ? -1 : Convert.ToInt64(v, CultureInfo.InvariantCulture); }
+            catch { return -1; }
+        }
+
         public static List<PcRow> Health()
         {
             var l = new List<PcRow>();
             string gDisk = Lang.S("Диск", "Disk"), gVol = Lang.S("Том", "Volume"), gErr = Lang.S("Ошибки диска", "Disk errors"), gRp = Lang.S("Копии", "Backups");
 
             // физические диски
-            var counters = new Dictionary<string, ManagementBaseObject>();
+            var counters = new Dictionary<string, RelCounter>();
             try
             {
                 using (var s = new ManagementObjectSearcher("root\\Microsoft\\Windows\\Storage", "SELECT * FROM MSFT_StorageReliabilityCounter"))
-                    foreach (ManagementBaseObject o in s.Get()) counters[Convert.ToString(o["DeviceId"], CultureInfo.InvariantCulture)] = o;
+                using (ManagementObjectCollection col = s.Get())
+                    foreach (ManagementBaseObject o in col)
+                        using (o)
+                        {
+                            var rc = new RelCounter();
+                            rc.Temp = (int)ToLong(o["Temperature"]); rc.Wear = (int)ToLong(o["Wear"]);
+                            rc.Hours = ToLong(o["PowerOnHours"]); rc.ReadErr = ToLong(o["ReadErrorsUncorrected"]);
+                            counters[Convert.ToString(o["DeviceId"], CultureInfo.InvariantCulture)] = rc;
+                        }
             }
             catch { }
             bool any = false;
             try
             {
                 using (var s = new ManagementObjectSearcher("root\\Microsoft\\Windows\\Storage", "SELECT DeviceId,FriendlyName,MediaType,BusType,Size,HealthStatus FROM MSFT_PhysicalDisk"))
-                    foreach (ManagementBaseObject o in s.Get())
+                using (ManagementObjectCollection col = s.Get())
+                    foreach (ManagementBaseObject o in col)
                     {
+                        using (o)
+                        {
                         any = true;
                         int hs = Convert.ToInt32(o["HealthStatus"] ?? 5, CultureInfo.InvariantCulture);
                         int mt = Convert.ToInt32(o["MediaType"] ?? 0, CultureInfo.InvariantCulture);
@@ -74,17 +97,17 @@ namespace SysWidget
                         parts.Add(Lang.S("состояние: ", "health: ") + (hs == 0 ? Lang.S("исправен", "healthy") : hs == 1 ? Lang.S("предупреждение", "warning") : hs == 2 ? Lang.S("неисправен", "unhealthy") : "?"));
                         int sev = hs == 0 ? 0 : hs == 1 ? 1 : hs == 2 ? 2 : 3;
                         string hint = "";
-                        ManagementBaseObject c;
-                        if (counters.TryGetValue(id, out c))
+                        RelCounter c;
+                        if (counters.TryGetValue(id, out c) && c != null)
                         {
-                            object t = c["Temperature"], w = c["Wear"], ph = c["PowerOnHours"], re = c["ReadErrorsUncorrected"];
-                            if (t != null && Convert.ToInt32(t, CultureInfo.InvariantCulture) > 0) { int tv = Convert.ToInt32(t, CultureInfo.InvariantCulture); parts.Add(Lang.S("температура ", "temperature ") + tv + " °C"); if (tv >= 70 && sev < 1) { sev = 1; hint = Lang.S("Диск горячий: проверьте вентиляцию.", "The drive is hot: check ventilation."); } }
-                            if (w != null && Convert.ToInt32(w, CultureInfo.InvariantCulture) > 0) { int wv = Convert.ToInt32(w, CultureInfo.InvariantCulture); parts.Add(Lang.S("износ ", "wear ") + wv + "%"); if (wv >= 80 && sev < 1) { sev = 1; hint = Lang.S("Ресурс SSD почти выработан: планируйте замену и делайте резервные копии.", "The SSD endurance is nearly used up: plan a replacement and keep backups."); } }
-                            if (ph != null && Convert.ToInt64(ph, CultureInfo.InvariantCulture) > 0) parts.Add(Lang.S("наработка ", "power-on ") + Convert.ToInt64(ph, CultureInfo.InvariantCulture) + Lang.S(" ч", " h"));
-                            if (re != null && Convert.ToInt64(re, CultureInfo.InvariantCulture) > 0) { parts.Add(Lang.S("неисправленных ошибок чтения: ", "uncorrected read errors: ") + Convert.ToInt64(re, CultureInfo.InvariantCulture)); sev = Math.Max(sev, 2); hint = Lang.S("Есть ошибки чтения: срочно сделайте резервную копию.", "There are read errors: make a backup right away."); }
+                            if (c.Temp > 0) { parts.Add(Lang.S("температура ", "temperature ") + c.Temp + " °C"); if (c.Temp >= 70 && sev < 1) { sev = 1; hint = Lang.S("Диск горячий: проверьте вентиляцию.", "The drive is hot: check ventilation."); } }
+                            if (c.Wear > 0) { parts.Add(Lang.S("износ ", "wear ") + c.Wear + "%"); if (c.Wear >= 80 && sev < 1) { sev = 1; hint = Lang.S("Ресурс SSD почти выработан: планируйте замену и делайте резервные копии.", "The SSD endurance is nearly used up: plan a replacement and keep backups."); } }
+                            if (c.Hours > 0) parts.Add(Lang.S("наработка ", "power-on ") + c.Hours + Lang.S(" ч", " h"));
+                            if (c.ReadErr > 0) { parts.Add(Lang.S("неисправленных ошибок чтения: ", "uncorrected read errors: ") + c.ReadErr); sev = Math.Max(sev, 2); hint = Lang.S("Есть ошибки чтения: срочно сделайте резервную копию.", "There are read errors: make a backup right away."); }
                         }
                         if (sev == 2 && hint.Length == 0) hint = Lang.S("Диск сообщает о неисправности: сохраните данные и замените диск.", "The drive reports a fault: save your data and replace the drive.");
                         R(l, sev, gDisk, Convert.ToString(o["FriendlyName"], CultureInfo.InvariantCulture), string.Join(", ", parts.ToArray()), hint);
+                        }
                     }
             }
             catch { }
@@ -143,10 +166,14 @@ namespace SysWidget
             {
                 int n = 0; DateTime last = DateTime.MinValue;
                 using (var s = new ManagementObjectSearcher("SELECT InstallDate FROM Win32_ShadowCopy"))
-                    foreach (ManagementBaseObject o in s.Get())
+                using (ManagementObjectCollection col = s.Get())
+                    foreach (ManagementBaseObject o in col)
                     {
-                        n++;
-                        try { DateTime d = ManagementDateTimeConverter.ToDateTime(Convert.ToString(o["InstallDate"], CultureInfo.InvariantCulture)); if (d > last) last = d; } catch { }
+                        using (o)
+                        {
+                            n++;
+                            try { DateTime d = ManagementDateTimeConverter.ToDateTime(Convert.ToString(o["InstallDate"], CultureInfo.InvariantCulture)); if (d > last) last = d; } catch { }
+                        }
                     }
                 if (n == 0) R(l, 1, gRp, Lang.S("Точки восстановления", "Restore points"), Lang.S("не найдены", "none found"),
                     Lang.S("Включите защиту системы, чтобы можно было откатить Windows после неудачного обновления.", "Turn on system protection so you can roll Windows back after a bad update."));
@@ -209,8 +236,11 @@ namespace SysWidget
             try
             {
                 using (var s = new ManagementObjectSearcher("SELECT Name,PNPClass,ConfigManagerErrorCode,PNPDeviceID FROM Win32_PnPEntity WHERE ConfigManagerErrorCode <> 0"))
-                    foreach (ManagementBaseObject o in s.Get())
+                using (ManagementObjectCollection col = s.Get())
+                    foreach (ManagementBaseObject o in col)
                     {
+                        using (o)
+                        {
                         var r = new PcRow();
                         int code = Convert.ToInt32(o["ConfigManagerErrorCode"] ?? 0, CultureInfo.InvariantCulture);
                         r.Level = 0; r.Severity = 2; r.Kind = stErr; r.Module = Str(o, "PNPClass"); r.Name = Str(o, "Name");
@@ -220,6 +250,7 @@ namespace SysWidget
                                : code == 22 ? Lang.S("Включите устройство в Диспетчере устройств.", "Enable the device in Device Manager.")
                                : Lang.S("Откройте Диспетчер устройств, найдите устройство со значком ошибки; попробуйте переподключить его или обновить драйвер.", "Open Device Manager, find the device with an error icon; try reconnecting it or updating the driver.");
                         res.Add(r);
+                        }
                     }
             }
             catch { }
@@ -228,7 +259,9 @@ namespace SysWidget
             try
             {
                 using (var s = new ManagementObjectSearcher("SELECT PNPDeviceID FROM Win32_DiskDrive WHERE InterfaceType='USB'"))
-                    foreach (ManagementBaseObject o in s.Get()) presentStor[Str(o, "PNPDeviceID")] = true;
+                using (ManagementObjectCollection col = s.Get())
+                    foreach (ManagementBaseObject o in col)
+                        using (o) presentStor[Str(o, "PNPDeviceID")] = true;
             }
             catch { }
 
@@ -237,8 +270,11 @@ namespace SysWidget
             try
             {
                 using (var s = new ManagementObjectSearcher("SELECT Name,PNPClass,PNPDeviceID,Status,Service FROM Win32_PnPEntity WHERE PNPDeviceID LIKE 'USB\\\\%'"))
-                    foreach (ManagementBaseObject o in s.Get())
+                using (ManagementObjectCollection col = s.Get())
+                    foreach (ManagementBaseObject o in col)
                     {
+                        using (o)
+                        {
                         string name = Str(o, "Name");
                         string low = name.ToLowerInvariant();
                         if (low.IndexOf("root hub") >= 0 || low.IndexOf("корневой") >= 0 || low.IndexOf("generic usb hub") >= 0 || low.IndexOf("composite") >= 0 || low.IndexOf("составное") >= 0) continue;
@@ -248,6 +284,7 @@ namespace SysWidget
                         r.Detail = Lang.S("идентификатор ", "ID ") + Str(o, "PNPDeviceID") + (Str(o, "Service").Length > 0 ? Lang.S(", драйвер ", ", driver ") + Str(o, "Service") : "");
                         r.Path = Str(o, "PNPDeviceID");
                         res.Add(r);
+                        }
                     }
             }
             catch { }

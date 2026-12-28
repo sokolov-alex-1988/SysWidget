@@ -144,8 +144,8 @@ namespace SysWidget
                     Lang.S("Установленные программы", "Installed programs"), MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            string msg = Lang.S("Удалить программу «", "Remove the program “") + r.Name + Lang.S("»?\n\nЗапустится её штатный деинсталлятор: он покажет своё окно и, если нужно, запросит права. После удаления виджет найдёт остатки — папки установки и данных (кэши, логи, сохранения), ключи реестра, ярлыки, службы, задачи, правила брандмауэра. Удаление остатков — только после вашего подтверждения в чек-листе.",
-                "?\n\nIts own uninstaller will start: it shows its own window and asks for rights if needed. When it finishes, the widget will find leftovers — install and data folders (caches, logs, saves), registry keys, shortcuts, services, tasks, firewall rules. Leftovers are deleted only after you confirm the checklist.");
+            string msg = Lang.S("Удалить программу «", "Remove the program “") + r.Name + Lang.S("»?\n\nЗапустится её штатный деинсталлятор — без прав администратора (если ему нужны права, Windows покажет запрос UAC). Он откроет своё окно. После удаления виджет найдёт остатки — папки установки и данных (кэши, логи, сохранения), ключи реестра, ярлыки, службы, задачи, правила брандмауэра. Удаление остатков — только после вашего подтверждения в чек-листе.",
+                "?\n\nIts own uninstaller will start — without administrator rights (if it needs them, Windows will show a UAC prompt). It opens its own window. When it finishes, the widget will find leftovers — install and data folders (caches, logs, saves), registry keys, shortcuts, services, tasks, firewall rules. Leftovers are deleted only after you confirm the checklist.");
             if (DarkDialog.Show(_win, msg, Lang.S("Установленные программы", "Installed programs"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
             _dxProgStage = 1;
@@ -230,8 +230,8 @@ namespace SysWidget
                 return;
             }
             string msg = Lang.S("Удалить отмеченное (", "Delete the selected (") + n + (total > 0 ? Lang.S("), около ", "), about ") + DiskMap.Fmt(total) : ")") + "?\n\n"
-                + Lang.S("Папки и файлы удаляются безвозвратно. Перед удалением ключей реестра сохраняется резервная копия в папку данных SysWidget (backup). ",
-                         "Folders and files are deleted permanently. Registry keys are backed up to the SysWidget data folder (backup) before deletion.");
+                + Lang.S("Папки и файлы удаляются безвозвратно. Перед удалением ключей и значений реестра сохраняется резервная копия в папку данных SysWidget (backup); если копию сохранить не удалось, этот ключ не удаляется. ",
+                         "Folders and files are deleted permanently. Registry keys and values are backed up to the SysWidget data folder (backup) before deletion; if the backup could not be saved, that key is not deleted.");
             if (DarkDialog.Show(_win, msg, Lang.S("Удаление остатков", "Delete leftovers"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
             _dxLeftBusy = true;

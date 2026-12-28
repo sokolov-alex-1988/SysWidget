@@ -46,7 +46,7 @@ namespace SysWidget
                             }
                             else if (err == "ACCESS")
                             {
-                                ops.Add("DEL\t" + it.Path);
+                                ops.Add("DEL\t" + EscField(it.Path));
                                 opRefs.Add(it);
                             }
                             else { res.Failed++; res.Errors.Add(it.Path + ": " + err); }
@@ -56,40 +56,52 @@ namespace SysWidget
                         if (string.Equals(it.Hive, "HKCU", StringComparison.OrdinalIgnoreCase))
                         {
                             string bf = Path.Combine(backupDir, SafeName(it.Key) + ".reg");
-                            BackupReg(it.Hive, it.View, it.Key, bf);
+                            if (!BackupReg(it.Hive, it.View, it.Key, bf))
+                            {
+                                res.Failed++;
+                                res.Errors.Add(it.Path + ": " + Lang.S("резервная копия реестра не создана — ключ не удалён", "registry backup was not created — key kept"));
+                                break;
+                            }
                             string err = DeleteRegKey(it.Hive, it.View, it.Key);
                             if (err == null) { res.Deleted++; res.Done.Add(it.Path); }
                             else { res.Failed++; res.Errors.Add(it.Path + ": " + err); }
                         }
                         else
                         {
-                            ops.Add("REG\t" + it.Hive + "\t" + it.View.ToString(Inv) + "\t" + it.Key + "\t" + Path.Combine(backupDir, SafeName(it.Key) + ".reg"));
+                            ops.Add("REG\t" + EscField(it.Hive) + "\t" + it.View.ToString(Inv) + "\t" + EscField(it.Key) + "\t" + EscField(Path.Combine(backupDir, SafeName(it.Key) + ".reg")));
                             opRefs.Add(it);
                         }
                         break;
                     case "regval":
                         if (string.Equals(it.Hive, "HKCU", StringComparison.OrdinalIgnoreCase))
                         {
+                            string bf = Path.Combine(backupDir, SafeName(it.Key) + ".reg");
+                            if (!BackupReg(it.Hive, it.View, it.Key, bf))
+                            {
+                                res.Failed++;
+                                res.Errors.Add(it.Path + ": " + Lang.S("резервная копия реестра не создана — значение не удалено", "registry backup was not created — value kept"));
+                                break;
+                            }
                             string err = DeleteRegValue(it.Hive, it.View, it.Key, it.ValueName);
                             if (err == null) { res.Deleted++; res.Done.Add(it.Path); }
                             else { res.Failed++; res.Errors.Add(it.Path + ": " + err); }
                         }
                         else
                         {
-                            ops.Add("REGVAL\t" + it.Hive + "\t" + it.View.ToString(Inv) + "\t" + it.Key + "\t" + it.ValueName);
+                            ops.Add("REGVAL\t" + EscField(it.Hive) + "\t" + it.View.ToString(Inv) + "\t" + EscField(it.Key) + "\t" + EscField(it.ValueName) + "\t" + EscField(Path.Combine(backupDir, SafeName(it.Key) + ".reg")));
                             opRefs.Add(it);
                         }
                         break;
                     case "service":
-                        ops.Add("SVC\t" + it.Key);
+                        ops.Add("SVC\t" + EscField(it.Key));
                         opRefs.Add(it);
                         break;
                     case "task":
-                        ops.Add("TASK\t" + it.Path);
+                        ops.Add("TASK\t" + EscField(it.Path));
                         opRefs.Add(it);
                         break;
                     case "firewall":
-                        ops.Add("FWVALUE\t" + it.ValueName);
+                        ops.Add("FWVALUE\t" + EscField(it.ValueName));
                         opRefs.Add(it);
                         break;
                     default:
@@ -186,10 +198,22 @@ namespace SysWidget
 
         static string CleanErr(string s) { return (s ?? "").Replace('\t', ' ').Replace('\r', ' ').Replace('\n', ' '); }
 
+        /// <summary>Экранирование поля ops-протокола (разделитель — табуляция): таб в имени ключа не сдвигает поля.</summary>
+        static string EscField(string s)
+        {
+            return (s ?? "").Replace("%", "%25").Replace("\t", "%09").Replace("\r", "%0D").Replace("\n", "%0A");
+        }
+
+        static string UnescField(string s)
+        {
+            return (s ?? "").Replace("%09", "\t").Replace("%0D", "\r").Replace("%0A", "\n").Replace("%25", "%");
+        }
+
         static string ExecuteCleanOp(string op)
         {
             string[] f = (op ?? "").Split('\t');
             if (f.Length < 2) return "ERR\t" + Lang.S("пустая операция", "empty operation");
+            for (int i = 1; i < f.Length; i++) f[i] = UnescField(f[i]);
             switch (f[0])
             {
                 case "DEL":
@@ -204,14 +228,17 @@ namespace SysWidget
                     {
                         if (f.Length < 5) return "ERR\t" + Lang.S("неверная операция", "bad operation");
                         int view; int.TryParse(f[2], NumberStyles.Integer, Inv, out view);
-                        BackupReg(f[1], view, f[3], f[4]);
+                        if (!BackupReg(f[1], view, f[3], f[4]))
+                            return "ERR\t" + Lang.S("резервная копия реестра не создана — ключ не удалён", "registry backup was not created — key kept");
                         string err = DeleteRegKey(f[1], view, f[3]);
                         return err == null ? "OK" : "ERR\t" + CleanErr(err);
                     }
                 case "REGVAL":
                     {
-                        if (f.Length < 5) return "ERR\t" + Lang.S("неверная операция", "bad operation");
+                        if (f.Length < 6) return "ERR\t" + Lang.S("неверная операция", "bad operation");
                         int view; int.TryParse(f[2], NumberStyles.Integer, Inv, out view);
+                        if (!BackupReg(f[1], view, f[3], f[5]))
+                            return "ERR\t" + Lang.S("резервная копия реестра не создана — значение не удалено", "registry backup was not created — value kept");
                         string err = DeleteRegValue(f[1], view, f[3], f[4]);
                         return err == null ? "OK" : "ERR\t" + CleanErr(err);
                     }
@@ -237,17 +264,13 @@ namespace SysWidget
             {
                 RunTool("sc.exe", "stop \"" + name + "\"", 15000);
                 Thread.Sleep(1200);
-                var psi = new ProcessStartInfo("sc.exe", "delete \"" + name + "\"");
-                psi.CreateNoWindow = true; psi.UseShellExecute = false; psi.WindowStyle = ProcessWindowStyle.Hidden;
-                psi.RedirectStandardError = true; psi.RedirectStandardOutput = true;
-                using (Process p = Process.Start(psi))
-                {
-                    string o = p.StandardError.ReadToEnd() + " " + p.StandardOutput.ReadToEnd();
-                    p.WaitForExit(15000);
-                    if (p.ExitCode == 0) return "OK";
-                    if (o.IndexOf("1060", StringComparison.Ordinal) >= 0) return "OK";      // службы уже нет
-                    return "ERR\t" + CleanErr(o.Trim());
-                }
+                string o, e;
+                int code = Utils.RunProcess("sc.exe", "delete \"" + name + "\"", 15000, out o, out e);
+                if (code == -2) return "ERR\t" + Lang.S("sc.exe не ответил", "sc.exe did not answer");
+                string all = e + " " + o;
+                if (code == 0) return "OK";
+                if (all.IndexOf("1060", StringComparison.Ordinal) >= 0) return "OK";      // службы уже нет
+                return "ERR\t" + CleanErr(all.Trim());
             }
             catch (Exception ex) { return "ERR\t" + CleanErr(ex.Message); }
         }
@@ -259,15 +282,10 @@ namespace SysWidget
                 return "ERR\t" + Lang.S("неверный путь задачи", "bad task path");
             try
             {
-                var psi = new ProcessStartInfo("schtasks.exe", " /Delete /TN \"" + taskPath + "\" /F");
-                psi.CreateNoWindow = true; psi.UseShellExecute = false; psi.WindowStyle = ProcessWindowStyle.Hidden;
-                psi.RedirectStandardError = true; psi.RedirectStandardOutput = true;
-                using (Process p = Process.Start(psi))
-                {
-                    string o = p.StandardError.ReadToEnd() + " " + p.StandardOutput.ReadToEnd();
-                    p.WaitForExit(15000);
-                    return p.ExitCode == 0 ? "OK" : "ERR\t" + CleanErr(o.Trim());
-                }
+                string o, e;
+                int code = Utils.RunProcess("schtasks.exe", " /Delete /TN \"" + taskPath + "\" /F", 15000, out o, out e);
+                if (code == -2) return "ERR\t" + Lang.S("schtasks.exe не ответил", "schtasks.exe did not answer");
+                return code == 0 ? "OK" : "ERR\t" + CleanErr((e + " " + o).Trim());
             }
             catch (Exception ex) { return "ERR\t" + CleanErr(ex.Message); }
         }

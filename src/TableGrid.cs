@@ -41,7 +41,6 @@ namespace SysWidget
         bool _desc;
         string _selKey = "";
         int _hoverRow = -1;
-        long _hoverLastMs;
         double _vOff, _hOff;
         int _resizeCol = -1;
         double _resizeStartX, _resizeStartW;
@@ -88,90 +87,64 @@ namespace SysWidget
             Focusable = true;
             FocusVisualStyle = null;
             ClipToBounds = true;
-            AddVisualChild(_hoverVis);
-            Loaded += delegate { if (IsVisible && IsMouseOver) TouchHover(); };
+            _hoverRect = new System.Windows.Shapes.Rectangle();
+            _hoverRect.Fill = _bHover;
+            _hoverRect.IsHitTestVisible = false;
+            _hoverRect.Visibility = Visibility.Collapsed;
+            _hoverRect.RenderTransform = _hoverShift;
+            AddVisualChild(_hoverRect);
             IsVisibleChanged += delegate
             {
-                if (IsVisible && IsMouseOver) TouchHover();
-                else { UnhookHoverSync(); SetHover(-1); }
+                if (IsVisible && IsMouseOver) UpdateHoverBar();
+                else SetHover(-1);
             };
-            Unloaded += delegate { UnhookHoverSync(); };
+            Unloaded += delegate { SetHover(-1); };
         }
 
-        // Подсветка строки под курсором — отдельный лёгкий слой: при движении мыши перерисовывается только он, а не вся таблица
-        // (сотни ячеек с текстом). Основная отрисовка при наведении больше не затрагивается.
-        readonly DrawingVisual _hoverVis = new DrawingVisual();
+        // Подсветка строки под курсором — отдельный лёгкий слой-элемент: при движении мыши двигается только он,
+        // а не вся таблица (сотни ячеек с текстом). Обычный WPF-элемент, как строки в списке «Мониторинга».
+        readonly System.Windows.Shapes.Rectangle _hoverRect;
+        readonly TranslateTransform _hoverShift = new TranslateTransform();
 
         protected override int VisualChildrenCount { get { return 1; } }
 
         protected override Visual GetVisualChild(int index)
         {
             if (index != 0) throw new ArgumentOutOfRangeException("index");
-            return _hoverVis;
+            return _hoverRect;
         }
 
         void SetHover(int row)
         {
             if (row == _hoverRow) return;
             _hoverRow = row;
-            DrawHover();
+            UpdateHoverBar();
         }
 
-        // Синхронизация подсветки с кадром: пока курсор над таблицей, перед отрисовкой каждого кадра
-        // берём текущую позицию мыши. Иначе при быстром движении подсветка отставала на кадр от указателя.
-        bool _hoverSync;
-
-        void HookHoverSync()
+        void UpdateHoverBar()
         {
-            if (_hoverSync) return;
-            _hoverSync = true;
-            CompositionTarget.Rendering += OnHoverRendering;
-        }
-
-        // Синхронизация нужна только пока мышь движется: через 250 мс без движения цикл кадров отключаем,
-        // иначе обычный курсор, лежащий над таблицей, держит непрерывную отрисовку (≈0,5–0,7 % всех ядер).
-        void TouchHover()
-        {
-            if (!IsMouseOver) return;
-            _hoverLastMs = Utils.MonoMs;
-            HookHoverSync();
-        }
-
-        void UnhookHoverSync()
-        {
-            if (!_hoverSync) return;
-            _hoverSync = false;
-            CompositionTarget.Rendering -= OnHoverRendering;
-        }
-
-        void OnHoverRendering(object sender, EventArgs e)
-        {
-            if (_resizeCol >= 0) return;
-            if (!IsMouseOver) { UnhookHoverSync(); SetHover(-1); return; }
-            // Живая позиция курсора из Windows, а не из последнего обработанного MouseMove:
-            // при быстром движении событие мыши может прийти уже после начала кадра.
-            Point p;
-            try
+            if (_hoverRect == null) return;
+            if (_hoverRow < 0 || _hoverRow >= _view.Count || KeyOf(_view[_hoverRow]) == _selKey)
             {
-                System.Drawing.Point sp = System.Windows.Forms.Cursor.Position;
-                p = PointFromScreen(new Point(sp.X, sp.Y));
+                if (_hoverRect.Visibility != Visibility.Collapsed) _hoverRect.Visibility = Visibility.Collapsed;
+                return;
             }
-            catch { SetHover(-1); return; }
-            if (p.X < 0 || p.Y < 0 || p.X >= ActualWidth || p.Y >= ActualHeight) { SetHover(-1); return; }
-            SetHover(RowAt(p.Y));
-            if (Utils.MonoMs - _hoverLastMs > 250) UnhookHoverSync();
+            double top = Math.Max(HeadH, HeadH + _hoverRow * RowH - _vOff);
+            double bottom = Math.Min(ActualHeight, HeadH + (_hoverRow + 1) * RowH - _vOff);
+            if (bottom <= top)
+            {
+                if (_hoverRect.Visibility != Visibility.Collapsed) _hoverRect.Visibility = Visibility.Collapsed;
+                return;
+            }
+            _hoverShift.Y = top;
+            if (_hoverRect.Visibility != Visibility.Visible) _hoverRect.Visibility = Visibility.Visible;
         }
 
-        void DrawHover()
+        /// <summary>После прокрутки/перестройки вернуть подсветку на строку под курсором.</summary>
+        void RefreshHoverAfterScroll()
         {
-            using (DrawingContext hc = _hoverVis.RenderOpen())
-            {
-                if (_hoverRow < 0 || _hoverRow >= _view.Count) return;
-                if (KeyOf(_view[_hoverRow]) == _selKey) return;      // выбранная строка уже залита цветом выбора
-                double top = Math.Max(HeadH, HeadH + _hoverRow * RowH - _vOff);
-                double bottom = Math.Min(ActualHeight, HeadH + (_hoverRow + 1) * RowH - _vOff);
-                if (bottom > top) hc.DrawRectangle(_bHover, null, new Rect(0, top, ActualWidth, bottom - top));
-            }
+            if (IsMouseOver) _hoverRow = RowAt(Mouse.GetPosition(this).Y);
+            UpdateHoverBar();
         }
 
         public void SetColumns(GridColumn[] cols, int sortCol, bool desc)
@@ -270,6 +243,7 @@ namespace SysWidget
             if (!still && _selKey.Length > 0) { _selKey = ""; if (SelectionChanged != null) SelectionChanged(); }
             ClampScroll();
             InvalidateVisual();
+            RefreshHoverAfterScroll();
             if (ViewChanged != null) ViewChanged();
             if (ScrollChanged != null) ScrollChanged();
         }
@@ -294,7 +268,7 @@ namespace SysWidget
         public double VOffset
         {
             get { return _vOff; }
-            set { double v = Math.Max(0, Math.Min(Math.Max(0, VExtent - VViewport), value)); if (v == _vOff) return; _vOff = v; InvalidateVisual(); TouchHover(); }
+            set { double v = Math.Max(0, Math.Min(Math.Max(0, VExtent - VViewport), value)); if (v == _vOff) return; _vOff = v; InvalidateVisual(); RefreshHoverAfterScroll(); }
         }
         public double HExtent { get { double s = 0; foreach (GridColumn c in _cols) s += c.Width; return s; } }
         public double HViewport { get { return ActualWidth; } }
@@ -323,7 +297,14 @@ namespace SysWidget
         {
             double w = double.IsInfinity(availableSize.Width) ? 800 : availableSize.Width;
             double h = double.IsInfinity(availableSize.Height) ? 400 : availableSize.Height;
+            if (_hoverRect != null) _hoverRect.Measure(new Size(w, RowH));
             return new Size(w, h);
+        }
+
+        protected override Size ArrangeOverride(Size finalSize)
+        {
+            if (_hoverRect != null) _hoverRect.Arrange(new Rect(0, 0, finalSize.Width, RowH));
+            return finalSize;
         }
 
         protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
@@ -331,6 +312,7 @@ namespace SysWidget
             base.OnRenderSizeChanged(sizeInfo);
             ClampScroll();
             InvalidateVisual();
+            UpdateHoverBar();
             if (ScrollChanged != null) ScrollChanged();
         }
 
@@ -361,7 +343,6 @@ namespace SysWidget
             double y = HeadH - (_vOff - first * RowH);
             for (int i = first; i < _view.Count && y < h; i++, y += RowH) DrawRow(dc, _view[i], i, y, w);
             DrawHeader(dc, w);
-            DrawHover();
         }
 
         void DrawRow(DrawingContext dc, object item, int index, double y, double w)
@@ -460,6 +441,7 @@ namespace SysWidget
             if (key == _selKey) return;
             _selKey = key;
             InvalidateVisual();
+            UpdateHoverBar();
             if (SelectionChanged != null) SelectionChanged();
         }
 
@@ -471,6 +453,7 @@ namespace SysWidget
             else if (bottom > _vOff + VViewport) _vOff = bottom - VViewport;
             ClampScroll();
             InvalidateVisual();
+            RefreshHoverAfterScroll();
             if (ScrollChanged != null) ScrollChanged();
         }
 
@@ -552,7 +535,6 @@ namespace SysWidget
                 : checkCol >= 0 && _cols[checkCol].Check != null ? Cursors.Hand : Cursors.Arrow;
             int row = RowAt(p.Y);
             SetHover(row);
-            TouchHover();
         }
 
         protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)

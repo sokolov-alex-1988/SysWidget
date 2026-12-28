@@ -58,6 +58,7 @@ namespace SysWidget
                     foreach (ManagementObject o in found)
                     {
                         d.CommandLine = Convert.ToString(o["CommandLine"]) ?? "";
+                        if (d.CommandLine.Length > 2000) d.CommandLine = d.CommandLine.Substring(0, 2000) + "…";
                         try
                         {
                             var args = new object[2];

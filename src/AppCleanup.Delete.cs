@@ -5,12 +5,30 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32;
 
 namespace SysWidget
 {
     public static partial class AppCleanup
     {
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern uint GetLongPathName(string shortPath, StringBuilder longPath, uint bufferLength);
+
+        /// <summary>Раскрыть короткие 8.3-имена (C:\PROGRA~1) в полные; не вышло — вернуть как есть.</summary>
+        static string ExpandLong(string p)
+        {
+            try
+            {
+                var sb = new StringBuilder(1024);
+                uint n = GetLongPathName(p, sb, (uint)sb.Capacity);
+                if (n > 0 && n < sb.Capacity) return sb.ToString();
+            }
+            catch { }
+            return p;
+        }
+
         // ============================================================ защита путей
 
         /// <summary>Путь, который нельзя удалять ни при каких условиях (корни дисков, Windows, Program Files целиком, профиль, SysWidget).</summary>
@@ -22,6 +40,7 @@ namespace SysWidget
                 string p = path.Trim().Trim('"');
                 if (p.IndexOfAny(new[] { '*', '?', '<', '>', '|', '\t', '\r', '\n' }) >= 0) return true;
                 p = Path.GetFullPath(p).TrimEnd('\\');
+                p = ExpandLong(p).TrimEnd('\\');      // короткое имя C:\PROGRA~1 не должно обходить защиту
                 string root = Path.GetPathRoot(p);
                 if (string.IsNullOrEmpty(root)) return true;
                 if (p.Length <= root.TrimEnd('\\').Length) return true;      // сам диск
@@ -55,7 +74,7 @@ namespace SysWidget
                 string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
                 if (win.Length > 0 && IsUnder(p, win)) return true;
                 string app = AppPaths.AppDir.TrimEnd('\\');
-                if (p.StartsWith(app, StringComparison.OrdinalIgnoreCase)) return true;      // сама программа и её папка
+                if (Utils.PathWithin(p, app)) return true;      // сама программа и её папка (по границе папки)
                 string users = Path.Combine(Path.GetPathRoot(p), "Users");
                 if (string.Equals(p, users, StringComparison.OrdinalIgnoreCase)) return true;
                 // путь-предок нашей папки (например, весь Program Files — уже отсечён, но на всякий случай)
@@ -198,6 +217,8 @@ namespace SysWidget
                 string dir = Path.GetDirectoryName(file);
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                 string full = DisplayRegPath(hive, view, key);
+                // reg.exe не умеет экранировать кавычку в пути ключа — с ней экспорт нельзя выполнить безопасно
+                if (full.IndexOf('"') >= 0 || file.IndexOf('"') >= 0) return false;
                 var psi = new ProcessStartInfo("reg.exe", "export \"" + full + "\" \"" + file + "\" /y");
                 psi.CreateNoWindow = true;
                 psi.UseShellExecute = false;

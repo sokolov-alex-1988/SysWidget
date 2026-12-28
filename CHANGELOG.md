@@ -1,5 +1,23 @@
 # Changelog / История изменений
 
+## 2.0.1 — 2026-12-28
+
+Правки по аудиту кода: безопасность, надёжность и корректность. Новых функций нет.
+
+**RU**
+- **Запуск программ без лишних прав**: деинсталлятор в «Установленных программах» и установщик в «Точках и откате» открываются через проводник с обычными правами (UAC — только если программе нужны права); самообновление принимает только https-ссылки официального релиза GitHub и проверяет подпись exe, если он подписан; архив обновления может лежать с `SysWidget.exe` и в корне, и в папке `SysWidget`.
+- **Удаление остатков**: если резервная копия реестра не создана, ключ или значение не удаляется; кавычка в пути ключа блокирует экспорт `reg.exe`; табуляция в имени не сдвигает поля служебных операций; защита путей учитывает короткие 8.3-имена.
+- **Шредер**: файл открывается один раз и удаляется по открытому дескриптору; ссылки, точки повторного разбора и файлы с несколькими жёсткими ссылками отклоняются.
+- **Надёжность**: вывод `sc`, `powercfg`, `netsh`, `schtasks` читается в фоне (настоящий таймаут, без взаимоблокировки); приостановка, приоритет и завершение процессов сверяют имя процесса; плашка «топ процессов» не завершает процессы защитных программ; WMI-коллекции освобождаются; разбор дат трафика устойчив к испорченному файлу.
+- **Прочее**: экспорт CSV защищён от формул Excel; переходы поиска — только https; карантин из «Наблюдения» получает полный путь; кэши иконок, подписей и эффектов ограничены; дубликаты сравниваются по SHA-256 и времени изменения; релизная сборка (`build.ps1 -Release`) не содержит служебных `--*-test`; задача планировщика помечает запуск `--from-task` и перепроверяет права папки программы.
+
+**EN**
+- **Launching programs without extra rights**: the uninstaller in Installed programs and the installer in Checkpoints & undo open via Explorer with ordinary rights (UAC only when the program needs it); self-update accepts only https links to the official GitHub release and checks the exe signature if present; the update archive may have `SysWidget.exe` either at the root or inside the `SysWidget` folder.
+- **Leftover cleanup**: if the registry backup could not be made, the key or value is not deleted; a quote in a key path blocks `reg.exe` export; tabs in names no longer shift internal operations; protected-path checks expand 8.3 short names.
+- **Shredder**: the file is opened once and deleted via the open handle; links, reparse points and files with several hard links are rejected.
+- **Reliability**: output of `sc`, `powercfg`, `netsh`, `schtasks` is read in the background (real timeout, no deadlock); suspend, priority and kill verify the process name; the top-processes panel does not end security product processes; WMI collections are disposed; traffic date parsing tolerates a damaged file.
+- **Other**: CSV export is protected from Excel formulas; web search opens https only; quarantine from System watch receives the full path; icon, signature and effect caches are bounded; duplicates are compared by SHA-256 and modification time; the release build (`build.ps1 -Release`) contains no `--*-test` switches; the scheduled task marks its launch with `--from-task` and re-checks the program folder permissions.
+
 ## 2.0.0 — 2026-12-27
 
 Первый выпуск SysWidget: лёгкий виджет для Windows 10/11 с открытым исходным кодом (GNU GPL v3) — мониторинг, порядок в автозагрузке, диагностика, очистка и ускорение без телеметрии и облака.

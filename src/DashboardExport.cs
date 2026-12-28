@@ -57,6 +57,8 @@ namespace SysWidget
         static string CsvField(string s)
         {
             if (s == null) s = "";
+            // Excel считает ячейку формулой, если она начинается с = + - @ (CSV-инъекция): ставим апостроф
+            if (s.Length > 0 && (s[0] == '=' || s[0] == '+' || s[0] == '-' || s[0] == '@')) s = "'" + s;
             if (s.IndexOfAny(new char[] { ';', '"', '\r', '\n' }) >= 0) return "\"" + s.Replace("\"", "\"\"") + "\"";
             return s;
         }

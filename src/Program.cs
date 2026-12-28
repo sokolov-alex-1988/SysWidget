@@ -72,8 +72,28 @@ namespace SysWidget
                 return;
             }
 
-            // служебные проверки («--autostart-test», «--hist-test», «--etw-test» + файл результата), см. SelfTest
+            // служебные проверки («--autostart-test», «--hist-test», «--etw-test» + файл результата), см. SelfTest.
+            // В релизной сборке (-Release) SelfTest.cs не компилируется и ключей нет.
+#if !RELEASE
             if (SelfTest.Run(args)) return;
+#endif
+
+            // задача планировщика помечает свой запуск --from-task: перед работой с правами убеждаемся,
+            // что папка программы всё ещё защищена от записи обычными программами (ACL могли поменять)
+            if (args != null && Array.IndexOf(args, AdminMode.FromTaskArg) >= 0 && AdminMode.IsElevated
+                && !AdminMode.IsExeDirProtected(Assembly.GetExecutingAssembly().Location))
+            {
+                try { ErrorLog.Init(AppPaths.DataDir); ErrorLog.Write("admin task", new Exception("exe folder is writable by ordinary programs — task launch refused")); } catch { }
+                try
+                {
+                    WinForms.MessageBox.Show(
+                        Lang.S("Папка программы доступна для записи обычным программам — запуск с правами из задачи отменён. Запустите SysWidget обычным способом.",
+                               "The program folder is writable by ordinary programs — the elevated task launch was cancelled. Start SysWidget normally."),
+                        "SysWidget", WinForms.MessageBoxButtons.OK, WinForms.MessageBoxIcon.Warning);
+                }
+                catch { }
+                return;
+            }
 
             // безопасный режим (--safe / safe.flag) и восстановление битых конфигов
             SafeMode.Init(args);
@@ -101,6 +121,7 @@ namespace SysWidget
             }
         }
 
+#if !RELEASE
         /// <summary>Дымовой прогон вкладок: открывает окно мониторинга, по очереди показывает все вкладки и пишет отчёт, затем выходит.</summary>
         void RunSmokeTest()
         {
@@ -142,6 +163,7 @@ namespace SysWidget
             };
             t.Start();
         }
+#endif
 
         void Run()
         {
@@ -212,10 +234,12 @@ namespace SysWidget
 
             Theme.Apply();
             Theme.ApplyPrefs();
-            // Программный рендер WPF. Окна виджета прозрачные (AllowsTransparency), и WPF всё равно копирует каждый кадр
-            // с видеокарты процессором, а драйвер графики в процессе держит около 100 МБ. Замер 24.11.2026 (окно мониторинга
-            // открыто): приватная память 203 → 94 МБ, потоков 60 → 25, процессор не вырос; картинка отличается только
-            // едва заметным сглаживанием краёв.
+            // Программный рендер WPF — экономия памяти: окна виджета прозрачные (AllowsTransparency), и WPF всё равно
+            // копирует каждый кадр с видеокарты процессором, а драйвер графики в процессе держит около 100 МБ.
+            // Замер 24.11.2026 (окно мониторинга открыто): приватная память 203 → 94 МБ, потоков 60 → 25.
+            // 27.12.2026 аппаратный рендер временно включали из-за отставания подсветки в таблицах — но причина была
+            // в старой реализации подсветки ProcGrid/TableGrid; её заменили на обычный WPF-элемент, и программный рендер
+            // снова даёт плавную подсветку. Если когда-нибудь подсветка снова начнёт отставать — проверить эту строку.
             System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
 
             // ---------- ярлыки ----------
@@ -273,7 +297,9 @@ namespace SysWidget
                 _widget.Win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, (Action)delegate { _widget.ToggleDashboard(); });
 
             // «--smoke-test файл»: дымовой прогон всех вкладок окна мониторинга
+#if !RELEASE
             if (SelfTest.SmokePath != null) RunSmokeTest();
+#endif
 
             // ---------- таймеры ----------
             _timer = new DispatcherTimer();

@@ -103,9 +103,10 @@ namespace SysWidget
             foreach (Match m in Regex.Matches(t, "\"browser_download_url\"\\s*:\\s*\"([^\"]+)\""))
             {
                 string u = m.Groups[1].Value;
-                if (u.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase)) { if (sha.Length == 0) sha = u; continue; }
+                if (u.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase)) { if (sha.Length == 0 && IsAllowedUrl(u, ".sha256")) sha = u; continue; }
                 if (u.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                 {
+                    if (!IsAllowedUrl(u, ".zip")) continue;      // ссылки только с официального релиза этого репозитория
                     if (anyZip.Length == 0) anyZip = u;
                     if (zip.Length == 0 && u.IndexOf("portable", StringComparison.OrdinalIgnoreCase) >= 0) zip = u;
                 }
@@ -114,6 +115,23 @@ namespace SysWidget
             if (zip.Length == 0) return Lang.S("В последнем релизе GitHub нет zip-архива.", "The latest GitHub release has no zip archive.");
             info = new ReleaseInfo { Tag = tag, Version = ver, ZipUrl = zip, ShaUrl = sha, Newer = CompareVersions(ver, BuildInfo.Version) > 0 };
             return "";
+        }
+
+        /// <summary>
+        /// Ссылка ведёт на файл официального релиза этого репозитория: только https, хост github.com,
+        /// путь /&lt;Repo&gt;/releases/download/… и нужное расширение.
+        /// </summary>
+        static bool IsAllowedUrl(string u, string ext)
+        {
+            Uri uri;
+            if (string.IsNullOrEmpty(u) || !Uri.TryCreate(u, UriKind.Absolute, out uri)) return false;
+            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) || uri.Port != 443) return false;
+            if (uri.UserInfo.Length > 0) return false;
+            string path = uri.AbsolutePath;
+            if (!path.StartsWith("/" + Repo + "/releases/download/", StringComparison.OrdinalIgnoreCase)) return false;
+            if (ext.Length > 0 && !path.EndsWith(ext, StringComparison.OrdinalIgnoreCase)) return false;
+            return true;
         }
 
         /// <summary>Проверить последний релиз на GitHub (синхронно; вызывать из фонового потока).</summary>
@@ -171,7 +189,9 @@ namespace SysWidget
                     foreach (ZipArchiveEntry e in z.Entries)
                     {
                         string n = (e.FullName ?? "").Replace('\\', '/');
-                        if (n.StartsWith("/", StringComparison.Ordinal) || n.IndexOf("../", StringComparison.Ordinal) >= 0 || n.Equals("..", StringComparison.Ordinal))
+                        // абсолютные пути (/x), выход из папки (..), буква диска и двоеточие (C:/x) — недопустимы
+                        if (n.StartsWith("/", StringComparison.Ordinal) || n.IndexOf("../", StringComparison.Ordinal) >= 0
+                            || n.Equals("..", StringComparison.Ordinal) || n.IndexOf(':') >= 0)
                             return Lang.S("Архив содержит недопустимые пути.", "The archive contains unsafe paths.");
                         if (n.Equals("SysWidget.exe", StringComparison.OrdinalIgnoreCase) || n.EndsWith("/SysWidget.exe", StringComparison.OrdinalIgnoreCase)) exe = true;
                     }
@@ -191,6 +211,9 @@ namespace SysWidget
             try
             {
                 if (rel == null || string.IsNullOrEmpty(rel.ZipUrl)) return Lang.S("Не указана ссылка на архив.", "No archive URL.");
+                if (!IsAllowedUrl(rel.ZipUrl, ".zip")
+                    || (!string.IsNullOrEmpty(rel.ShaUrl) && !IsAllowedUrl(rel.ShaUrl, ".sha256")))
+                    return Lang.S("Ссылка на обновление не с официального GitHub-релиза — обновление отменено.", "The update link is not from the official GitHub release — update cancelled.");
                 string dir = Path.GetDirectoryName(zipPath);
                 Directory.CreateDirectory(dir);
                 try
@@ -280,14 +303,17 @@ namespace SysWidget
             sb.AppendLine("  $tmp = Join-Path ([IO.Path]::GetTempPath()) ('SysWidgetUpdate-' + [Guid]::NewGuid().ToString('N'))");
             sb.AppendLine("  Expand-Archive -LiteralPath $Zip -DestinationPath $tmp -Force");
             sb.AppendLine("  $src = Join-Path $tmp 'SysWidget'");
+            sb.AppendLine("  if (-not (Test-Path -LiteralPath (Join-Path $src 'SysWidget.exe'))) { $src = $tmp }");
             sb.AppendLine("  if (-not (Test-Path -LiteralPath (Join-Path $src 'SysWidget.exe'))) { throw " + Q(Lang.S("В архиве нет папки SysWidget с программой.", "The archive has no SysWidget folder with the program.")) + " }");
+            sb.AppendLine("  $sig = Get-AuthenticodeSignature -LiteralPath (Join-Path $src 'SysWidget.exe')");
+            sb.AppendLine("  if ($sig.SignerCertificate -ne $null -and $sig.Status -ne 'Valid') { throw " + Q(Lang.S("Цифровая подпись SysWidget.exe недействительна — установка отменена.", "The SysWidget.exe digital signature is not valid — installation cancelled.")) + " }");
             sb.AppendLine("  Write-Host ((" + Q(Lang.S("Устанавливаю файлы в ", "Installing files to ")) + ") + $Target)");
             sb.AppendLine("  New-Item -ItemType Directory -Path $Target -Force | Out-Null");
             sb.AppendLine("  foreach ($f in @('SysWidget.exe','SysWidget.exe.config','icon.ico','README.md','CHANGELOG.md','LICENSE')) {");
             sb.AppendLine("    $p = Join-Path $src $f");
             sb.AppendLine("    if (Test-Path -LiteralPath $p) { Copy-Item -LiteralPath $p -Destination (Join-Path $Target $f) -Force }");
             sb.AppendLine("  }");
-            sb.AppendLine("  $doc = Get-ChildItem -LiteralPath $src -Filter '*.txt' -File | Where-Object { $_.Name -notlike 'SysWidget*' } | Select-Object -First 1");
+            sb.AppendLine("  $doc = Get-ChildItem -LiteralPath $src -Filter '*.txt' -File | Where-Object { $_.Name -match '^(КАК ЗАПУСТИТЬ|ПРОЧТИ|HOW|README|CHANGELOG)' } | Select-Object -First 1");
             sb.AppendLine("  if ($doc) { Copy-Item -LiteralPath $doc.FullName -Destination (Join-Path $Target $doc.Name) -Force }");
             sb.AppendLine("  if ($Portable -eq 1) {");
             sb.AppendLine("    $pf = Join-Path $src 'portable.flag'");

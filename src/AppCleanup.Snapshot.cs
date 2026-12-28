@@ -486,7 +486,9 @@ namespace SysWidget
                 if (keyGone && dirGone) break;
                 bool busy = DirHoldsProgram(installDir, started);
                 if (busy) lastAlive = DateTime.Now;
-                if (!busy && (DateTime.Now - lastAlive).TotalSeconds > 20) break;      // никто не работает и ничего не меняется
+                // без процесса-деинсталлятора (запуск через проводник) даём больше времени на запрос UAC
+                int idleLimit = proc == null ? 180 : 20;
+                if (!busy && (DateTime.Now - lastAlive).TotalSeconds > idleLimit) break;      // никто не работает и ничего не меняется
                 Thread.Sleep(700);
             }
             Thread.Sleep(700);

@@ -805,15 +805,34 @@ namespace SysWidget
             TopSegsRefresh();
         }
 
+        /// <summary>Сколько точек истории нужно, чтобы заполнить столбец мини-графика ЦП при ширине w.</summary>
+        static int SparkCapacityForWidth(double w)
+        {
+            return Math.Max(16, DotSpark.ColumnsFor(w));
+        }
+
+        int TopSparkCapacity()
+        {
+            double w = 0;
+            if (_topHeadGrid != null && _topHeadGrid.ColumnDefinitions.Count > 5)
+                w = _topHeadGrid.ColumnDefinitions[5].ActualWidth;
+            if (w <= 10)
+                w = _topColW != null && _topColW.Length > 5 ? _topColW[5]
+                    : (_topDefW != null && _topDefW.Length > 5 ? _topDefW[5] : 50);
+            return SparkCapacityForWidth(w - 6);      // 6 — левый отступ DotSpark в строке
+        }
+
         /// <summary>История ЦП процессов для мини-графиков: по новому замеру (раз в 5 с).</summary>
         void TopHistAdd(ProcessInfo[] p)
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int cap = TopSparkCapacity();
             foreach (ProcessInfo x in p)
             {
                 if (x == null || string.IsNullOrEmpty(x.Name) || !seen.Add(x.Name)) continue;
                 SparkRing r;
-                if (!_topHist.TryGetValue(x.Name, out r)) { r = new SparkRing(16); _topHist[x.Name] = r; }
+                if (!_topHist.TryGetValue(x.Name, out r)) { r = new SparkRing(cap); _topHist[x.Name] = r; }
+                else r.EnsureCapacity(cap);
                 r.Add(x.Cpu);
             }
             var gone = new List<string>();

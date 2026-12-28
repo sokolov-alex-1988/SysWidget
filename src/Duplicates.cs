@@ -23,7 +23,7 @@ namespace SysWidget
 
     /// <summary>
     /// Поиск дубликатов среди файлов, уже просмотренных «Крупными папками» (кандидаты одного размера
-    /// от 1 МБ). Сначала сравнивается начало файла (64 КБ), потом для совпавших — SHA-1 целиком.
+    /// от 1 МБ). Сначала сравнивается начало файла (64 КБ), потом для совпавших — SHA-256 целиком.
     /// Лишние копии (всё, кроме самой старой) можно отправить в корзину — оригинал остаётся.
     /// </summary>
     public static class DupFinder
@@ -136,7 +136,7 @@ namespace SysWidget
                     l.Add(p);
                 }
 
-                // 2) полный SHA-1 только для совпавших по началу
+                // 2) полный SHA-256 только для совпавших по началу
                 foreach (KeyValuePair<string, List<string>> pk in byPartial)
                 {
                     if (pk.Value.Count < 2) continue;
@@ -187,7 +187,7 @@ namespace SysWidget
             try
             {
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan))
-                using (var sha = SHA1.Create())
+                using (var sha = SHA256.Create())
                 {
                     var buf = new byte[PartialBytes];
                     int n = 0, r;
@@ -204,7 +204,7 @@ namespace SysWidget
             try
             {
                 using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1024 * 1024, FileOptions.SequentialScan))
-                using (var sha = SHA1.Create())
+                using (var sha = SHA256.Create())
                 {
                     var buf = new byte[1024 * 1024];
                     int r;
@@ -344,14 +344,17 @@ namespace SysWidget
             }
             if (!known) return Lang.S("Этот файл уже не в списке дубликатов — обновите поиск.", "This file is no longer in the duplicate list — run the search again.");
             if (!File.Exists(path)) return Lang.S("Файл уже удалён или перемещён.", "The file has already been deleted or moved.");
-            // оригинал (другая копия) должен быть на месте: иначе это была бы последняя копия файла
+            // оригинал (другая копия) должен быть на месте и не изменён: иначе это была бы последняя копия файла
+            DateTime targetMtime;
+            try { targetMtime = File.GetLastWriteTimeUtc(path); }
+            catch { targetMtime = DateTime.MinValue; }
             bool backup = false;
             foreach (string o in others)
             {
                 try
                 {
                     var fi = new FileInfo(o);
-                    if (fi.Exists && fi.Length == size) { backup = true; break; }
+                    if (fi.Exists && fi.Length == size && targetMtime != DateTime.MinValue && fi.LastWriteTimeUtc == targetMtime) { backup = true; break; }
                 }
                 catch { }
             }

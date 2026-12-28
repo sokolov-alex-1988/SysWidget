@@ -551,30 +551,16 @@ namespace SysWidget
 
         static void SetServiceMode(string name, string mode)
         {
-            var psi = new ProcessStartInfo("sc.exe", "config \"" + name + "\" start= " + mode);
-            psi.CreateNoWindow = true;
-            psi.UseShellExecute = false;
-            psi.RedirectStandardOutput = true;
-            using (Process p = Process.Start(psi))
-            {
-                string o = p.StandardOutput.ReadToEnd();
-                p.WaitForExit(10000);
-                if (p.ExitCode != 0) throw new Exception(o.Trim());
-            }
+            string o, e;
+            int code = Utils.RunProcess("sc.exe", "config \"" + name + "\" start= " + mode, 10000, out o, out e);
+            if (code != 0) throw new Exception(code == -2 ? "sc.exe: timeout" : (o + e).Trim());
         }
 
         static void SetService(string name, bool enable)
         {
-            var psi = new ProcessStartInfo("sc.exe", "config \"" + name + "\" start= " + (enable ? "auto" : "disabled"));
-            psi.CreateNoWindow = true;
-            psi.UseShellExecute = false;
-            psi.RedirectStandardOutput = true;
-            using (Process p = Process.Start(psi))
-            {
-                string o = p.StandardOutput.ReadToEnd();
-                p.WaitForExit(10000);
-                if (p.ExitCode != 0) throw new Exception(o.Trim());
-            }
+            string o, e;
+            int code = Utils.RunProcess("sc.exe", "config \"" + name + "\" start= " + (enable ? "auto" : "disabled"), 10000, out o, out e);
+            if (code != 0) throw new Exception(code == -2 ? "sc.exe: timeout" : (o + e).Trim());
         }
 
         // ------------------------------------------------------------ вспомогательное

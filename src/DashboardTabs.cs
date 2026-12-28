@@ -141,6 +141,7 @@ namespace SysWidget
             b.Child = t;
             b.Padding = new Thickness(6, 2, 6, 3);      // «Терминал»: выбранная вкладка залита целиком — нужны поля
             b.Margin = new Thickness(0, 0, rightMargin, 0);
+            b.CornerRadius = new CornerRadius(Theme.RadiusPill);      // скруглённые, как кнопки карточки
             b.BorderThickness = new Thickness(0, 0, 0, 2);
             b.BorderBrush = Brushes.Transparent;
             b.Background = Brushes.Transparent;
@@ -420,7 +421,7 @@ namespace SysWidget
             if (_energyHost != null) _energyHost.Visibility = _tab == TabEnergy ? Visibility.Visible : Visibility.Collapsed;
             if (_optHost != null) _optHost.Visibility = _tab == TabOptimize ? Visibility.Visible : Visibility.Collapsed;
             if (_gamesHost != null) _gamesHost.Visibility = _tab == TabGames ? Visibility.Visible : Visibility.Collapsed;
-            if (_chipsBox != null) _chipsBox.Visibility = mon ? Visibility.Collapsed : Visibility.Visible;      // на «Мониторинге» период — на рамке ЦП
+            if (_chipsBox != null) _chipsBox.Visibility = mon ? Visibility.Visible : Visibility.Collapsed;      // период графика — только на «Мониторинге»
             if (_resizeGrip != null) _resizeGrip.Margin = new Thickness(0, 0, 4, 4);      // насечка всегда в правом нижнем углу окна — в зоне ресайза
             Visibility chrome = mon ? Visibility.Collapsed : Visibility.Visible;
             if (_menuBar != null) _menuBar.Visibility = Visibility.Visible;      // меню есть и на «Мониторинге»

@@ -61,6 +61,10 @@ namespace SysWidget
         public static bool OpenUrl(string url)
         {
             if (string.IsNullOrEmpty(url)) return false;
+            // открываем только https-адреса: file:, случайные схемы и прочие «ссылки» не запускаем
+            Uri uri;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                return false;
             try
             {
                 Process.Start(url);
@@ -76,7 +80,10 @@ namespace SysWidget
         /// <summary>Страница отчёта VirusTotal по хешу SHA-256.</summary>
         public static string VirusTotalUrl(string sha256)
         {
-            return "https://www.virustotal.com/gui/file/" + (sha256 ?? "").Trim().ToLowerInvariant();
+            string h = (sha256 ?? "").Trim().ToLowerInvariant();
+            // в адрес идут только шестнадцатеричные символы хеша (без /, ?, # и прочего)
+            if (h.Length == 0 || h.Length > 128 || !Regex.IsMatch(h, "^[0-9a-f]+$")) return "";
+            return "https://www.virustotal.com/gui/file/" + h;
         }
 
         /// <summary>Убрать из текста личное (пути, имя пользователя, e-mail), схлопнуть пробелы и обрезать до max символов.</summary>

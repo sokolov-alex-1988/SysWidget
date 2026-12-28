@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -27,6 +28,35 @@ namespace SysWidget
     public static class Shredder
     {
         const int Chunk = 262144;      // 256 КБ за проход
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct BY_HANDLE_FILE_INFORMATION
+        {
+            public uint FileAttributes;
+            public System.Runtime.InteropServices.ComTypes.FILETIME CreationTime, LastAccessTime, LastWriteTime;
+            public uint VolumeSerialNumber, FileSizeHigh, FileSizeLow, NumberOfLinks, FileIndexHigh, FileIndexLow;
+        }
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, out BY_HANDLE_FILE_INFORMATION info);
+
+        [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+        static extern uint GetFinalPathNameByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle h, StringBuilder buf, uint bufLen, uint flags);
+
+        /// <summary>Итоговый путь открытого файла (без префикса \\?\); пустая строка — не удалось узнать.</summary>
+        static string FinalPath(FileStream fs)
+        {
+            try
+            {
+                var sb = new StringBuilder(1024);
+                uint n = GetFinalPathNameByHandle(fs.SafeFileHandle, sb, (uint)sb.Capacity, 0);
+                if (n == 0 || n >= sb.Capacity) return "";
+                string p = sb.ToString();
+                if (p.StartsWith(@"\\?\", StringComparison.Ordinal)) p = p.Substring(4);
+                return p;
+            }
+            catch { return ""; }
+        }
 
         /// <summary>
         /// Проверить файл перед удалением. Пустая строка — можно; иначе причина отказа.
@@ -67,7 +97,6 @@ namespace SysWidget
             string full;
             string err = Check(path, out size, out full);
             if (err.Length > 0) return err;
-            string temp = null;
             long len = size;
             try
             {
@@ -75,8 +104,25 @@ namespace SysWidget
                 if (a != FileAttributes.Normal) File.SetAttributes(full, FileAttributes.Normal);
                 byte[] buf = new byte[Chunk];
                 using (var rng = new RNGCryptoServiceProvider())
-                using (var fs = new FileStream(full, FileMode.Open, FileAccess.Write, FileShare.None, Chunk, FileOptions.None))
+                // DeleteOnClose: удаляется именно тот файл, который открыт и перезаписан, — подменить путь между
+                // проверкой и удалением нельзя (раньше было Check по пути, затем повторное открытие по пути)
+                using (var fs = new FileStream(full, FileMode.Open, FileAccess.ReadWrite, FileShare.None, Chunk, FileOptions.DeleteOnClose))
                 {
+                    // сверка открытого объекта: не ссылка, не жёсткая ссылка (их перезапись задела бы другие файлы)
+                    // и итоговый путь совпадает с проверенным
+                    BY_HANDLE_FILE_INFORMATION hi;
+                    if (GetFileInformationByHandle(fs.SafeFileHandle, out hi))
+                    {
+                        if (((FileAttributes)hi.FileAttributes & FileAttributes.ReparsePoint) != 0)
+                            return Lang.S("файл заменён ссылкой — операция отменена", "the file was replaced by a link — operation cancelled");
+                        if (hi.NumberOfLinks > 1)
+                            return Lang.S("у файла несколько жёстких ссылок — перезапись затронет и другие ссылки на него", "the file has several hard links — overwriting would affect the other links too");
+                        string fp = FinalPath(fs);
+                        if (fp.Length > 0 && !string.Equals(fp, full, StringComparison.OrdinalIgnoreCase))
+                            return Lang.S("файл подменён другим — операция отменена", "the file was replaced by another one — operation cancelled");
+                        len = ((long)hi.FileSizeHigh << 32) | hi.FileSizeLow;
+                        size = len;
+                    }
                     long done = 0;
                     if (progress != null) progress(0, len);
                     long last = 0;
@@ -93,18 +139,6 @@ namespace SysWidget
                         }
                     }
                     fs.Flush(true);
-                }
-                string dir = Path.GetDirectoryName(full);
-                temp = Path.Combine(dir ?? "", Guid.NewGuid().ToString("N") + ".tmp");
-                try { File.Move(full, temp); }
-                catch (Exception ex)
-                {
-                    return Lang.S("файл перезаписан, но переименовать не удалось: ", "the file was overwritten but could not be renamed: ") + ex.Message;
-                }
-                try { File.Delete(temp); temp = null; }
-                catch (Exception ex)
-                {
-                    return Lang.S("файл перезаписан и переименован, но удалить не удалось: ", "the file was overwritten and renamed but could not be deleted: ") + temp + " (" + ex.Message + ")";
                 }
                 return "";
             }
@@ -191,6 +225,7 @@ namespace SysWidget
                 Padding = new Thickness(8, 6, 8, 6), Margin = new Thickness(0, 0, 0, 8)
             };
             var listScroll = new ScrollViewer { MaxHeight = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            listScroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), SettingsWindow.ScrollBarStyle());
             var listText = makeText("", 10.5, Theme.TextHi);
             listScroll.Content = listText;
             listBorder.Child = listScroll;

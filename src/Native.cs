@@ -42,12 +42,13 @@ namespace SysWidget
         /// рисует сам Windows. colorRef — 0x00BBGGRR. Возвращает false, если системе
         /// это неизвестно (Windows 10): тогда рамку надо рисовать самим.
         /// </summary>
-        public static bool RoundCorners(IntPtr hwnd, int colorRef)
+        /// <summary>Цвет рамки окна и скругление углов (Windows 11): corner — DWMWA_WINDOW_CORNER_PREFERENCE
+        /// (1 — не скруглять, 2 — обычное, 3 — малое, как у карточки).</summary>
+        public static bool RoundCorners(IntPtr hwnd, int colorRef, int corner = 1)
         {
             try
             {
-                int round = 1;                     // DWMWCP_DONOTROUND в «Терминале»
-                if (DwmSetWindowAttribute(hwnd, 33, ref round, 4) != 0) return false;
+                if (DwmSetWindowAttribute(hwnd, 33, ref corner, 4) != 0) return false;
                 return DwmSetWindowAttribute(hwnd, 34, ref colorRef, 4) == 0;   // DWMWA_BORDER_COLOR
             }
             catch { return false; }

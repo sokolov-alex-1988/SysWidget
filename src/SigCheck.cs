@@ -108,7 +108,15 @@ namespace SysWidget
         {
             public long Len;
             public DateTime Mtime;
+            public DateTime Checked;
             public SigInfo Info;
+        }
+
+        /// <summary>Файл в папке Windows (драйверы и т.п.): его подпись не держим в кэше бессрочно.</summary>
+        static bool IsSystemFile(string path)
+        {
+            try { return Utils.PathWithin(path, Environment.GetFolderPath(Environment.SpecialFolder.Windows)); }
+            catch { return false; }
         }
 
         static readonly Dictionary<string, Entry> Cache = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
@@ -131,7 +139,12 @@ namespace SysWidget
                 Entry e;
                 if (Cache.TryGetValue(path, out e))
                 {
-                    if (!have || (e.Len == fi.Length && e.Mtime == fi.LastWriteTimeUtc)) return e.Info;
+                    // обычные файлы: кэш по размеру и времени изменения; системные (драйверы) перепроверяем не чаще 30 с
+                    if (!IsSystemFile(path))
+                    {
+                        if (!have || (e.Len == fi.Length && e.Mtime == fi.LastWriteTimeUtc)) return e.Info;
+                    }
+                    else if ((DateTime.UtcNow - e.Checked).TotalSeconds < 30) return e.Info;
                 }
                 if (Queued.Add(path))
                 {
@@ -168,7 +181,7 @@ namespace SysWidget
                 }
                 long len = 0; DateTime mt = DateTime.MinValue;
                 try { var fi = new FileInfo(p); if (fi.Exists) { len = fi.Length; mt = fi.LastWriteTimeUtc; } } catch { }
-                lock (Cache) { Cache[p] = new Entry { Len = len, Mtime = mt, Info = si }; Queued.Remove(p); }
+                lock (Cache) { Cache[p] = new Entry { Len = len, Mtime = mt, Checked = DateTime.UtcNow, Info = si }; Queued.Remove(p); }
             }
         }
 

@@ -173,6 +173,7 @@ namespace SysWidget
 
             var body = new StackPanel { Margin = new Thickness(18, 10, 18, 6) };
             var scroll = new ScrollViewer { MaxHeight = 560, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+            scroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), SettingsWindow.ScrollBarStyle());
             scroll.Content = body;
             root.Children.Add(scroll);
 

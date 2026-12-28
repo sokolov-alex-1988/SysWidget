@@ -109,15 +109,21 @@ namespace SysWidget
         protected override void OnRender(DrawingContext dc)
         {
             double w = ActualWidth, h = ActualHeight;
-            // фон — прямоугольник без скругления (углы рамки острые, несмотря на CornerRadius)
-            if (Background != null && w > 0 && h > 0) dc.DrawRectangle(Background, null, new Rect(0, 0, w, h));
+            // скругление углов, как у карточки и кнопок (CornerRadius задаёт владелец блока)
+            double rad = Math.Max(0, CornerRadius.TopLeft);
+            if (Background != null && w > 0 && h > 0)
+            {
+                if (rad > 0) dc.DrawRoundedRectangle(Background, null, new Rect(0, 0, w, h), rad, rad);
+                else dc.DrawRectangle(Background, null, new Rect(0, 0, w, h));
+            }
             Brush b = BorderBrush;
             if (b == null || w < 12 || h < 12) return;
             if (_segs.Count > 0) { RenderSegs(dc, b, w, h); return; }
 
             var pen = new Pen(b, 1);
             pen.Freeze();
-            dc.DrawRectangle(null, pen, new Rect(0.5, 0.5, w - 1, h - 1));
+            if (rad > 0) dc.DrawRoundedRectangle(null, pen, new Rect(0.5, 0.5, w - 1, h - 1), rad, rad);
+            else dc.DrawRectangle(null, pen, new Rect(0.5, 0.5, w - 1, h - 1));
         }
 
         static readonly Dictionary<string, double[]> _inkCache = new Dictionary<string, double[]>();
@@ -176,12 +182,16 @@ namespace SysWidget
             var pen = new Pen(b, 1);
             pen.Freeze();
             var box = new Rect(0.5, top, w - 1, Math.Max(2, bot - top));
-            dc.DrawRectangle(null, pen, box);
+            // радиус не больше половины высоты блока и заведомо меньше отступа Edge до первой засечки:
+            // скругление не должно «съедать» прямой участок линии до вертикальной черты пункта
+            const double InkGap = 4, Gap = 9, Edge = 10;
+            double rad = Math.Max(0, Math.Min(CornerRadius.TopLeft, Math.Min(box.Height / 2.0 - 0.5, Edge - 4)));
+            if (rad > 0) dc.DrawRoundedRectangle(null, pen, box, rad, rad);
+            else dc.DrawRectangle(null, pen, box);
 
             // раскладка: слева направо, справа налево, по центру; между пунктами — отрезок линии.
             // Ширина пункта — контур букв + одинаковый зазор InkGap с каждой стороны, целое число
             // пикселей: засечки стоят ровно по границам, а текст центрируется между ними.
-            const double InkGap = 4, Gap = 9, Edge = 10;
             double[] xl = { Edge, Edge }, xr = { w - Edge, w - Edge };      // [0] — верх, [1] — низ
             for (int i = 0; i < _segs.Count; i++)
             {

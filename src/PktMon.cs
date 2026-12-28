@@ -31,24 +31,30 @@ namespace SysWidget
             try
             {
                 string dir = AppPaths.DataDir;
+                if (dir.IndexOf('"') >= 0) return Lang.S("Недопустимый путь к папке данных.", "Invalid data folder path.");
                 Directory.CreateDirectory(dir);
                 string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
                 string etl = Path.Combine(dir, "pktmon-" + stamp + ".etl");
                 string pcap = Path.Combine(dir, "pktmon-" + stamp + ".pcapng");
+                // пути передаются в cmd через переменные окружения SW_ETL/SW_PCAP: в командную строку
+                // подставляются только имена переменных, поэтому % & и пробелы в пути ничего не ломают
                 string exe = "\"%SystemRoot%\\System32\\pktmon.exe\"";
                 string cap = Lang.S("Идёт захват ", "Capturing ") + seconds
                     + Lang.S(" с — не закрывайте окно...", " s — do not close this window...");
-                string done = Lang.S("Готово. Файл: ", "Done. File: ") + pcap;
-                string cmd = exe + " start --capture --comp nics --pkt-size 128 --file-name \"" + etl + "\""
+                string done = Lang.S("Готово. Файл: ", "Done. File: ");
+                string cmd = exe + " start --capture --comp nics --pkt-size 128 --file-name \"%SW_ETL%\""
                     + " & echo. & echo " + cap
                     + " & timeout /t " + seconds + " /nobreak >nul"
                     + " & " + exe + " stop"
-                    + " & " + exe + " etl2pcap \"" + etl + "\" --out \"" + pcap + "\""
-                    + " & echo. & echo " + done;
+                    + " & " + exe + " etl2pcap \"%SW_ETL%\" --out \"%SW_PCAP%\""
+                    + " & echo. & echo " + done + "%SW_PCAP%";
                 string args = "/c \"title SysWidget: pktmon & " + cmd + " & echo. & echo "
                     + Lang.S("Нажмите любую клавишу...", "Press any key...") + " & pause >nul\"";
                 var psi = new ProcessStartInfo("cmd.exe", args);
-                psi.UseShellExecute = true;
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = false;
+                psi.EnvironmentVariables["SW_ETL"] = etl;
+                psi.EnvironmentVariables["SW_PCAP"] = pcap;
                 Process.Start(psi);
                 return "";
             }

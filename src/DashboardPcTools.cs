@@ -93,7 +93,20 @@ namespace SysWidget
                 Lang.S("Несохранённые данные в этой программе будут потеряны.", "Unsaved data in this program will be lost."), DxCaption, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             try
             {
-                using (Process p = Process.GetProcessById(r.Count)) { p.Kill(); p.WaitForExit(3000); }
+                using (Process p = Process.GetProcessById(r.Count))
+                {
+                    // номер мог достаться другому процессу — сверяем имя (PcLock хранит его в Module: «name.exe»)
+                    string expect = r.Module ?? "";
+                    if (expect.Length > 0 && !string.Equals(p.ProcessName + ".exe", expect, StringComparison.OrdinalIgnoreCase))
+                    {
+                        DarkDialog.Show(_win, Lang.S("Процесс с этим номером уже другой — файл, возможно, держит другая программа. Список обновлён.", "The process with this PID is now a different one — another program may hold the file. The list has been refreshed."),
+                            DxCaption, MessageBoxButton.OK, MessageBoxImage.Information);
+                        if (_dxLockPath.Length > 0) DxLockScan(_dxLockPath);
+                        return;
+                    }
+                    p.Kill();
+                    p.WaitForExit(3000);
+                }
                 ActionLog.Add(0, Lang.S("Завершён процесс ", "Ended process ") + r.Name + " (PID " + r.Count + ")" + Lang.S(" — держал файл", " — held a file"),
                     "kill|" + Path.GetFileNameWithoutExtension(r.Name).ToLowerInvariant());
             }

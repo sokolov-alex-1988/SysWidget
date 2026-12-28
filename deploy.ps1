@@ -14,7 +14,7 @@ $ErrorActionPreference = 'Stop'
 $dev  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $inst = 'C:\Program Files (x86)\SysWidget'
 
-if (-not $NoBuild) { & (Join-Path $dev 'build.ps1') }
+if (-not $NoBuild) { & (Join-Path $dev 'build.ps1') -Release }
 
 $install = Join-Path $dev 'install.ps1'
 $p = Start-Process powershell -Verb RunAs -Wait -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $install))

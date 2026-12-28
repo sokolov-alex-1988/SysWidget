@@ -330,7 +330,8 @@ namespace SysWidget
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto, SharedSizeGroup = "unit" });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(22) });
 
-            bool asking = !Guarded.Contains(g.Name)
+            bool canClose = CanClose(g.Name);
+            bool asking = canClose
                 && string.Equals(_confirm, g.Name, StringComparison.OrdinalIgnoreCase);
 
             string name = g.Name.Length > 24 ? g.Name.Substring(0, 23) + "…" : g.Name;
@@ -431,7 +432,7 @@ namespace SysWidget
             Grid.SetColumn(unitT, 3);
             grid.Children.Add(unitT);
 
-            if (!Guarded.Contains(g.Name))
+            if (canClose)
             {
                 TextBlock kill = Text("✕", asking ? Theme.WarnColor : Theme.TextMid, false);
                 kill.Margin = new Thickness(8, 0, 0, 0);
@@ -537,6 +538,8 @@ namespace SysWidget
         /// <summary>Завершить все процессы группы; вернуть, сколько не удалось.</summary>
         public static int Kill(ProcessInfo g)
         {
+            // защитные программы (SecurityProcs) и служебные процессы не завершаем — как в CanClose
+            if (g == null || !CanClose(g.Name)) return g == null ? 0 : Math.Max(1, g.Pids.Count);
             int failed = 0;
             for (int i = 0; i < g.Pids.Count; i++)
             {
@@ -718,10 +721,20 @@ namespace SysWidget
                 track.CornerRadius = new CornerRadius(Theme.BarRadius);
                 track.Background = Theme.B(Theme.Fade(Theme.NetColor, 0x26));
                 track.Child = fill;
-                DateTime dt = DateTime.ParseExact(d.Day, "yyyy-MM-dd", Inv);
-                track.ToolTip = Theme.Tip(tot > 0
-                    ? string.Format(Inv, "{0:dd.MM}: ↓ {1} ↑ {2}", dt, FormatBytesShort(d.Rx), FormatBytesShort(d.Tx))
-                    : string.Format(Inv, Lang.S("{0:dd.MM}: нет данных", "{0:dd.MM}: no data"), dt));
+                DateTime dt;
+                if (!DateTime.TryParseExact(d.Day, "yyyy-MM-dd", Inv, DateTimeStyles.None, out dt))
+                {
+                    string raw = d.Day ?? "";
+                    track.ToolTip = Theme.Tip(tot > 0
+                        ? raw + string.Format(Inv, ": ↓ {0} ↑ {1}", FormatBytesShort(d.Rx), FormatBytesShort(d.Tx))
+                        : raw + Lang.S(": нет данных", ": no data"));
+                }
+                else
+                {
+                    track.ToolTip = Theme.Tip(tot > 0
+                        ? string.Format(Inv, "{0:dd.MM}: ↓ {1} ↑ {2}", dt, FormatBytesShort(d.Rx), FormatBytesShort(d.Tx))
+                        : string.Format(Inv, Lang.S("{0:dd.MM}: нет данных", "{0:dd.MM}: no data"), dt));
+                }
                 bars.Children.Add(track);
             }
             box.Children.Add(bars);
@@ -735,8 +748,11 @@ namespace SysWidget
 
             if (peak != null && max > 0)
             {
-                TextBlock pk = Text(string.Format(Inv, Lang.S("Больше всего: {0:dd.MM} — {1}", "Busiest: {0:dd.MM} — {1}"),
-                    DateTime.ParseExact(peak.Day, "yyyy-MM-dd", Inv), FormatBytesShort(max)), Theme.TextMid, false);
+                DateTime peakDt;
+                string peakDay = DateTime.TryParseExact(peak.Day, "yyyy-MM-dd", Inv, DateTimeStyles.None, out peakDt)
+                    ? string.Format(Inv, "{0:dd.MM}", peakDt) : (peak.Day ?? "");
+                TextBlock pk = Text(string.Format(Inv, Lang.S("Больше всего: {0} — {1}", "Busiest: {0} — {1}"),
+                    peakDay, FormatBytesShort(max)), Theme.TextMid, false);
                 pk.FontSize = Theme.SizeText - 1;
                 box.Children.Add(pk);
             }

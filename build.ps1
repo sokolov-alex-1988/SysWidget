@@ -1,12 +1,15 @@
 ﻿# Сборка виджета: компилируем C#-исходники встроенным csc из .NET Framework
 # (ставится вместе с Windows, SDK не нужен).
 #
-#   powershell -ExecutionPolicy Bypass -File build.ps1
+#   powershell -ExecutionPolicy Bypass -File build.ps1            — сборка для разработки (с самопроверками --*-test)
+#   powershell -ExecutionPolicy Bypass -File build.ps1 -Release   — релизная сборка: SelfTest в exe не попадает
 #
 # Что делает:
-#   1. собирает все .cs из папки src в один SysWidget.exe;
+#   1. собирает все .cs из папки src (в -Release — без SelfTest.cs) в один SysWidget.exe;
 #   2. вшивает манифест (per-monitor DPI, asInvoker) и иконку;
 #   3. кладёт рядом SysWidget.exe.config — без него WPF не реагирует на смену DPI.
+
+param([switch]$Release)
 
 $ErrorActionPreference = 'Stop'
 
@@ -43,6 +46,7 @@ $cscArgs = @(
     "/out:$exe"
 )
 if (Test-Path $ico) { $cscArgs += ('/win32icon:' + $ico) }
+if ($Release) { $cscArgs += '/define:RELEASE' }
 
 foreach ($r in @(
     "$fw\System.dll"
@@ -75,7 +79,7 @@ if (Test-Path (Join-Path $wm 'Windows.Devices.winmd')) {
     $cscArgs += "/r:$(Join-Path $wm 'Windows.Storage.winmd')"
 }
 
-$cscArgs += Get-ChildItem -Path $src -Filter *.cs | ForEach-Object { $_.FullName }
+$cscArgs += Get-ChildItem -Path $src -Filter *.cs | Where-Object { -not ($Release -and $_.Name -eq 'SelfTest.cs') } | ForEach-Object { $_.FullName }
 
 & $csc $cscArgs
 if ($LASTEXITCODE -ne 0) { throw "csc завершился с кодом $LASTEXITCODE" }

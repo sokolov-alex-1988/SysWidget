@@ -133,7 +133,11 @@ namespace SysWidget
             args = sp < 0 ? "" : cmd.Substring(sp + 1).Trim();
         }
 
-        /// <summary>Запускает штатный деинсталлятор программы (он сам спросит права и подтверждения). null — запущен, иначе текст ошибки.</summary>
+        /// <summary>
+        /// Запускает штатный деинсталлятор программы через проводник — с правами обычного пользователя:
+        /// повышенный виджет иначе запустил бы его с админ-токеном без запроса UAC. Если деинсталлятору
+        /// нужны права, Windows покажет обычный запрос UAC. null — запущен, иначе текст ошибки.
+        /// </summary>
         public static string Uninstall(PcRow r, out Process proc)
         {
             proc = null;
@@ -141,9 +145,12 @@ namespace SysWidget
             {
                 string exe, args;
                 Split(r.Path, out exe, out args);
-                var psi = new ProcessStartInfo(exe, args);
-                psi.UseShellExecute = true;      // так Windows сама покажет запрос UAC, если деинсталлятору нужны права
-                proc = Process.Start(psi);
+                string err = Utils.StartProgram(exe, args, "");
+                if (err.Length > 0)
+                {
+                    ErrorLog.Write("uninstall", new Exception(err + ": " + r.Path));
+                    return err;
+                }
                 return null;
             }
             catch (Exception ex)

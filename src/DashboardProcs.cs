@@ -143,7 +143,15 @@ namespace SysWidget
             Grid.SetColumn(_detRight, 1);
             dg.Children.Add(_detLeft);
             dg.Children.Add(_detRight);
-            _detBox.Child = dg;
+            // длинная командная строка и путь не должны раздувать панель на всё окно: ограничиваем высоту и даём прокрутку
+            var detScroll = new ScrollViewer();
+            detScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+            detScroll.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
+            detScroll.Focusable = false;
+            detScroll.MaxHeight = 150;
+            detScroll.Resources.Add(typeof(System.Windows.Controls.Primitives.ScrollBar), SettingsWindow.ScrollBarStyle());
+            detScroll.Content = dg;
+            _detBox.Child = detScroll;
             Grid.SetRow(_detBox, 2);
             host.Children.Add(_detBox);
             ProcShowDetails(null);
@@ -295,6 +303,14 @@ namespace SysWidget
             tb.Inlines.Add(v);
         }
 
+        /// <summary>Командная строка в панели сведений: одна строка и не длиннее max символов (у консольных программ бывают килобайты JSON).</summary>
+        static string ProcClipLine(string s, int max)
+        {
+            s = (s ?? "").Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ');
+            if (s.Length <= max) return s;
+            return s.Substring(0, max) + "… (+" + (s.Length - max).ToString(CultureInfo.InvariantCulture) + Lang.S(" симв.)", " chars)");
+        }
+
         static string Ago(DateTime started)
         {
             if (started == DateTime.MinValue) return "";
@@ -337,7 +353,7 @@ namespace SysWidget
                 + (parent != null ? "  ·  " + Lang.S("родитель ", "parent ") + parent.Name + " (" + r.ParentPid + ")" : ""), cHi);
             DetLine(_detLeft, Lang.S("Файл", "File"), r.Path.Length > 0 ? r.Path : (r.Denied ? Lang.S("нет доступа", "no access") : ""), cLabel);
             DetLine(_detLeft, Lang.S("Версия", "Version"), d == null ? "…" : (d.FileVersion + (d.FileSize.Length > 0 ? "  ·  " + d.FileSize : "")), cLabel);
-            DetLine(_detLeft, Lang.S("Командная строка", "Command line"), d == null ? "…" : d.CommandLine, cLabel);
+            DetLine(_detLeft, Lang.S("Командная строка", "Command line"), d == null ? "…" : ProcClipLine(d.CommandLine, 400), cLabel);
             DetLine(_detLeft, Lang.S("Пользователь", "User"), d == null ? "…" : d.Owner, cLabel);
             DetLine(_detLeft, Lang.S("Запущен", "Started"), Ago(r.Started), cLabel);
 
@@ -456,7 +472,18 @@ namespace SysWidget
             int failed = 0;
             foreach (ProcRow x in targets)
             {
-                if (SysActions.SuspendPid(x.Pid, suspend) != 0) failed++;
+                try
+                {
+                    using (Process p = Process.GetProcessById(x.Pid))
+                    {
+                        // номер мог достаться другому процессу — сверяем имя
+                        if (!string.Equals(p.ProcessName + ".exe", x.Name, StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(p.ProcessName, x.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (SysActions.SuspendPid(x.Pid, suspend) != 0) failed++;
+                    }
+                }
+                catch (ArgumentException) { }          // уже завершился
+                catch (Exception ex) { failed++; ErrorLog.Write("proc suspend", ex); }
             }
             if (failed > 0) ProcMessage(Lang.S("Не удалось выполнить действие для процессов: ", "The action failed for processes: ") + failed + ProcRightsHint());
             else
@@ -519,7 +546,16 @@ namespace SysWidget
             int failed = 0;
             foreach (ProcRow x in targets)
             {
-                try { using (Process p = Process.GetProcessById(x.Pid)) p.PriorityClass = pc; }
+                try
+                {
+                    using (Process p = Process.GetProcessById(x.Pid))
+                    {
+                        if (!string.Equals(p.ProcessName + ".exe", x.Name, StringComparison.OrdinalIgnoreCase)
+                            && !string.Equals(p.ProcessName, x.Name, StringComparison.OrdinalIgnoreCase)) continue;
+                        p.PriorityClass = pc;
+                    }
+                }
+                catch (ArgumentException) { }          // уже завершился
                 catch (Exception ex) { failed++; ErrorLog.Write("proc priority", ex); }
             }
             if (failed > 0) ProcMessage(Lang.S("Не удалось изменить приоритет у процессов: ", "Could not change the priority of processes: ") + failed + ProcRightsHint());

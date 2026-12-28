@@ -377,8 +377,9 @@ namespace SysWidget
             return err;
         }
 
-        static string ExeFromDetail(string detail)
+        static string ExeFromDetail(string detail, out string fullPath)
         {
+            fullPath = "";
             if (string.IsNullOrEmpty(detail)) return "";
             int at = detail.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
             if (at < 0) return "";
@@ -387,7 +388,13 @@ namespace SysWidget
             while (start > 0 && detail[start - 1] != ' ' && detail[start - 1] != '"' && detail[start - 1] != '·' && detail[start - 1] != '\t') start--;
             string path = detail.Substring(start, end - start).Trim('"');
             string name = "";
-            try { name = Path.GetFileName(path); } catch { name = path; }
+            try
+            {
+                name = Path.GetFileName(path);
+                // полный путь берём, только если он разобран целиком (путь без пробелов); иначе правило — по имени
+                if (Path.IsPathRooted(path)) fullPath = path;
+            }
+            catch { name = path; }
             return name.ToLowerInvariant();
         }
 
@@ -396,9 +403,10 @@ namespace SysWidget
         {
             if (c == null) return "";
             if (c.Type == "drv" || c.Type == "fw") return Lang.S("В карантин можно добавить программу из автозагрузки, службы или задачи (нужен файл .exe).", "Only a program from startup, a service or a task (with an .exe) can be quarantined.");
-            string exe = ExeFromDetail(c.Detail);
+            string fullPath;
+            string exe = ExeFromDetail(c.Detail, out fullPath);
             if (exe.Length == 0) return Lang.S("Не удалось определить файл .exe у этой записи.", "Could not determine the .exe file of this entry.");
-            string err = Quarantine.Add(exe, "", ProtectedExe);
+            string err = Quarantine.Add(exe, fullPath, ProtectedExe);
             if (err.Length == 0)
             {
                 lock (Gate) { c.Handled = true; SaveEvents(); Version++; }
