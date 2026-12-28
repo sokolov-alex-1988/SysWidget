@@ -25,7 +25,7 @@ The script downloads the latest release, verifies its SHA-256, unpacks to `%LOCA
 
 ### Manually / portable
 
-1. Download `SysWidget-2.0.5-portable.zip` from Releases.
+1. Download `SysWidget-2.0.6-portable.zip` from Releases.
 2. Unpack into any writable folder (not `Program Files`).
 3. Run `SysWidget.exe`. If SmartScreen appears, choose “More info” → “Run anyway” (the file is not code-signed).
 4. To keep settings next to the exe (USB stick), create an empty `portable.flag` file beside it.
@@ -82,7 +82,7 @@ Table with icon, product, risk bar (click for reasons), startup, CPU, RAM, disk,
 ### 4. Actions
 
 - **Boost** — 0–100 PC score, problem table with fixes, “Boost PC” safe pass (caches, memory, high-performance plan) with a before → after score notification, “Running now” chips.
-- **Fixes** — 33 confirmed actions with category buttons above the table (All, Network, System, Disks, Memory, Shell, Sound and devices; column widths are remembered per category): DNS cache, IP renew, Winsock, TCP/IP, ARP, WinHTTP proxy, adapter restart, browser proxy reset, DNS to automatic, DNS Client restart, firewall reset, sfc, DISM, time sync, Windows Update reset, power plans restore, chkdsk /f, TRIM/optimize, memory check, automatic page file, Delivery Optimization cache cleanup, Temp folder cleanup, Explorer/printer/icon and font cache/Store cache/search/Start menu and search/audio/Bluetooth restarts, hardware rescan.
+- **Fixes** — 32 confirmed actions with category buttons above the table (All, Network, System, Disks, Memory, Shell, Sound and devices; column widths are remembered per category): DNS cache, IP renew, Winsock, TCP/IP, ARP, WinHTTP proxy, adapter restart, browser proxy reset, DNS to automatic, DNS Client restart, firewall reset, sfc, DISM, time sync, Windows Update reset, power plans restore, chkdsk /f, TRIM/optimize, memory check, automatic page file, Delivery Optimization cache cleanup, Temp folder cleanup, Explorer/printer/icon and font cache/Store cache/Start menu and search/audio/Bluetooth restarts, hardware rescan.
 - **Games** — “Before playing” checklist (display refresh rate, power plan, free RAM/disk, CPU frequency, AC power, background programs, overlays and recording); “Prepare for game”; reversible switches for Game DVR, Windows Game Mode and HAGS; switches for quiet in fullscreen and the Game profile in fullscreen; Game profile options.
 - **Autopilot** — automation “condition (or two conditions AND/OR) → action” with schedule and daily limit, rule suggestions from repeated manual actions, profiles Work / Game / Quiet / Economy, program rules (priority, CPU/RAM limits), quarantine.
 - **Undo** — state checkpoints and diff/restore; System changes (new services, startup, tasks, firewall rules, drivers; “After Windows update” button); Install watch (snapshot before installation and what appeared); Undo journal of reversible changes (services, startup, tasks, power plan, rules, firewall, start delay).

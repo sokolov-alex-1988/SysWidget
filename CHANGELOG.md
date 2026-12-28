@@ -1,5 +1,13 @@
 # Changelog / История изменений
 
+## 2.0.6 — 2026-12-28
+
+**RU**
+- **Исправления, «Окружение»**: два пункта про поиск объединены в один — «Перезапустить меню «Пуск» и поиск» (перезапускает и службу поиска Windows, и процессы меню/поиска); у «Перестроить кэш значков и миниатюр» уточнено, чем он отличается от «Перезапустить Проводник». Всего действий теперь 32, в «Окружении» — 6.
+
+**EN**
+- **Fixes, Shell**: the two search actions are merged into one — “Restart the Start menu and search” (restarts both the Windows Search service and the Start/search processes); the “Rebuild icon and thumbnail caches” description now explains how it differs from “Restart Explorer”. Total actions are now 32, Shell has 6.
+
 ## 2.0.5 — 2026-12-28
 
 **RU**
