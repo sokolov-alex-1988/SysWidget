@@ -267,6 +267,8 @@ namespace SysWidget
 
             _widget = new Widget(_sampler, this);
             _widget.MenuRequested += ShowWidgetMenu;
+            // учёт трафика по процессам для подсказки сети на карточке (сеанс ETW, нужны права администратора)
+            try { string etwErr = NetEtw.Use("card", true); if (etwErr.Length > 0) ErrorLog.Write("etw card", etwErr); } catch (Exception ex) { ErrorLog.Write("etw card start", ex); }
             _widget.VisibilityChanged += delegate { SyncToggleText(); };
             _widget.SettingsRequested += OpenSettings;
 
@@ -314,6 +316,7 @@ namespace SysWidget
                         if (_widget.IsVisible) _widget.Win.Activate();
                         else _widget.Toggle();
                     }
+                    try { NetTop.Tick(); } catch (Exception ex) { ErrorLog.Write("nettop", ex); }
                     _widget.Update();
                 });
             };
@@ -848,6 +851,7 @@ namespace SysWidget
             try { if (_trayAnim != null) _trayAnim.Stop(); } catch { }
             try { if (_settings != null) _settings.Close(); } catch { }
             try { if (_periphSvc != null) _periphSvc.Stop(); } catch { }
+            try { NetEtw.Use("card", false); } catch { }
             try { _widget.SaveState(); } catch { }
             try { _widget.Shutdown(); } catch { }
             try { _ni.Visible = false; _ni.Dispose(); } catch { }

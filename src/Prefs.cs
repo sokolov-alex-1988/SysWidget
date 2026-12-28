@@ -27,6 +27,7 @@ namespace SysWidget
 
         // ---------------- вид (нужен перезапуск)
         public static int ThemeChoice = 0;       // тема: 0 — Тёмная, 1 — Светлая
+        public static int AccentChoice = 0;      // акцент: 0 — зелёный, 1 — янтарный, 2 — голубой
         public static bool ShowDashBtn = true;   // кнопка окна мониторинга на карточке
         public static bool TermScan = false;     // линии развёртки ЭЛТ поверх окна мониторинга
         public static bool TermGlow = false;     // свечение текста
@@ -51,7 +52,7 @@ namespace SysWidget
         {
             return string.Join("|", new string[]
             {
-                ThemeChoice.ToString(Inv),
+                ThemeChoice.ToString(Inv), AccentChoice.ToString(Inv),
                 (TermScan ? "s" : "-") + (TermGlow ? "g" : "-"), Density.ToString(Inv), FontScale.ToString("0.00", Inv)
             });
         }
@@ -85,6 +86,7 @@ namespace SysWidget
             // старый формат (с TermPhosphor): 0 — «Терминал», 1 — «Консоль», 2 — «Консоль светлая»
             if (t.IndexOf("\"TermPhosphor\"", StringComparison.Ordinal) >= 0) tc = tc == 2 ? 1 : 0;
             ThemeChoice = tc;
+            AccentChoice = Int(t, "AccentChoice", AccentChoice);
             TermScan = Bool(t, "TermScan", TermScan);
             TermGlow = Bool(t, "TermGlow", TermGlow);
             ShowDashBtn = Bool(t, "ShowDashBtn", ShowDashBtn);
@@ -109,6 +111,7 @@ namespace SysWidget
             Density = Math.Max(0, Math.Min(2, Density));
             FontScale = Math.Max(0.8, Math.Min(1.3, FontScale));
             ThemeChoice = Math.Max(0, Math.Min(1, ThemeChoice));      // 0 — Тёмная, 1 — Светлая
+            AccentChoice = Math.Max(0, Math.Min(2, AccentChoice));    // 0 — зелёный, 1 — янтарный, 2 — голубой
             Opacity = Math.Max(0.3, Math.Min(1.0, Opacity));
             UpdateMs = Math.Max(100, Math.Min(5000, UpdateMs));
             WarnAt = Math.Max(30, Math.Min(95, WarnAt));
@@ -123,10 +126,10 @@ namespace SysWidget
             return string.Format(Inv,
                 "{{\"Density\":{0},\"FontScale\":{1:0.00}," +
                 "\"Opacity\":{2:0.00},\"FadeIdle\":{3},\"HideLabels\":{4},\"ColorByLoad\":{5}," +
-                "\"WarnAt\":{6},\"CritAt\":{7},\"ShowSsid\":{8},\"TrafficLimitGB\":{9},\"ShowDashBtn\":{10},\"TermScan\":{11},\"TermGlow\":{12},\"ThemeChoice\":{13},\"UpdateMs\":{14},\"SearchEngine\":{15}}}",
+                "\"WarnAt\":{6},\"CritAt\":{7},\"ShowSsid\":{8},\"TrafficLimitGB\":{9},\"ShowDashBtn\":{10},\"TermScan\":{11},\"TermGlow\":{12},\"ThemeChoice\":{13},\"UpdateMs\":{14},\"SearchEngine\":{15},\"AccentChoice\":{16}}}",
                 Density, FontScale,
                 Opacity, B(FadeIdle), B(HideLabels), B(ColorByLoad),
-                WarnAt, CritAt, B(ShowSsid), TrafficLimitGB, B(ShowDashBtn), B(TermScan), B(TermGlow), ThemeChoice, UpdateMs, SearchEngine);
+                WarnAt, CritAt, B(ShowSsid), TrafficLimitGB, B(ShowDashBtn), B(TermScan), B(TermGlow), ThemeChoice, UpdateMs, SearchEngine, AccentChoice);
         }
 
         public static void Save()
@@ -142,7 +145,7 @@ namespace SysWidget
         /// <summary>Вернуть к значениям по умолчанию настройки внешнего вида (вкладка «Вид»).</summary>
         public static void Reset()
         {
-            ThemeChoice = 0; TermScan = false; TermGlow = false;
+            ThemeChoice = 0; AccentChoice = 0; TermScan = false; TermGlow = false;
             Density = 0; FontScale = 1.0;
             Opacity = 1.0; FadeIdle = false; HideLabels = false; ColorByLoad = false; WarnAt = 70; CritAt = 90;
             ShowDashBtn = true;

@@ -201,6 +201,11 @@ namespace SysWidget
                     delegate { return Prefs.ThemeChoice; },
                     delegate(int i) { Prefs.ThemeChoice = i; Prefs.Save(); })));
 
+            page.Children.Add(Line(Lang.S("Акцент", "Accent"),
+                Choice(new[] { Lang.S("Зелёный", "Green"), Lang.S("Янтарный", "Amber"), Lang.S("Голубой", "Blue") },
+                    delegate { return Prefs.AccentChoice; },
+                    delegate(int i) { Prefs.AccentChoice = i; Prefs.Save(); })));
+
             page.Children.Add(Line(Lang.S("Линии развёртки", "Scan lines"),
                 OnOff(delegate { return Prefs.TermScan; }, delegate(bool v) { Prefs.TermScan = v; Prefs.Save(); Refresh(); })));
             page.Children.Add(Line(Lang.S("Свечение текста", "Text glow"),

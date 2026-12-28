@@ -422,6 +422,11 @@ namespace SysWidget
         {
             if (s == null) return "";
 
+            string topLine = "";
+            string topName; double topBps;
+            if (NetTop.GetTop(out topName, out topBps))
+                topLine = Lang.S("Активнее всего: ", "Top talker: ") + topName + " · " + ProcGrid.Rate(topBps);
+
             string line = string.Format(Inv, Lang.S("↓ {0:0.0} · ↑ {1:0.0} МБ/с",
                                                     "↓ {0:0.0} · ↑ {1:0.0} MB/s"),
                 s.NetRxMBs, s.NetTxMBs);
@@ -432,7 +437,9 @@ namespace SysWidget
             if (n == null || (n.Kind.Length == 0 && n.DayRx + n.DayTx <= 0))
             {
                 string first = s.Nets.Count == 0 ? Lang.S("нет активности", "idle") : ShortName(s.Nets[0].Name);
-                return card ? first : line + "\n" + first;
+                string res = card ? first : line + "\n" + first;
+                if (topLine.Length > 0) res += "\n" + topLine;
+                return res;
             }
 
             var sb = new System.Text.StringBuilder(card ? "" : line);
@@ -492,6 +499,7 @@ namespace SysWidget
                     FormatBytes(n.MonRx), FormatBytes(n.MonTx)));
             }
             // лимит трафика — полосой и строкой в плашке под списком, здесь не дублируем
+            if (topLine.Length > 0) sb.Append('\n').Append(topLine);
             return sb.ToString().TrimStart('\n');
         }
 

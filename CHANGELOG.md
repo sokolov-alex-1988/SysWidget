@@ -1,5 +1,19 @@
 # Changelog / История изменений
 
+## 2.0.3 — 2026-12-28
+
+Три новые возможности: кто ест сеть, акцентные палитры и разбор скрытых мест автозапуска.
+
+**RU**
+- **Сеть по процессам на карточке**: клик по строке «Сеть» открывает плашку, в заголовке и шапке которой видно, какой процесс сейчас активнее всего в сети и с какой скоростью (учёт трафика по PID через ETW; при простое строка скрыта).
+- **Акцентные палитры**: в «Настройки → Вид → Акцент» можно выбрать зелёный (как было), янтарный или голубой акцент поверх тёмной или светлой темы. Применяется после перезапуска.
+- **Скрытые точки автозапуска**: у каждой записи с существующим файлом теперь та же оценка риска, что в «Автозагрузке» (расположение, подпись, компания и описание), с объяснением «Почему». Вместо текстового отчёта — окно со списком, фильтрами «Все / Подозрительные / Показать игнорируемые», кнопками «Игнорировать/Вернуть», «Копировать отчёт» и «Сохранить…». Игнорируемые записи хранятся в `hidden-ignore.txt` и исключаются из сводки проверок ПК.
+
+**EN**
+- **Per-process network on the card**: clicking the “Network” row opens the panel whose title and header show which process is currently the top talker and at what speed (per-PID byte accounting via ETW; hidden when idle).
+- **Accent palettes**: Settings → Look → Accent offers Green (default), Amber or Blue over the Dark or Light theme. Applied after a restart.
+- **Hidden startup locations**: every entry with an existing file now gets the same risk score as in Startup (location, signature, company and description) with a “Why” explanation. Instead of a text report there is a list window with “All / Suspicious / Show ignored” filters, “Ignore/Restore”, “Copy report” and “Save…”. Ignored entries live in `hidden-ignore.txt` and are excluded from the PC health summary.
+
 ## 2.0.2 — 2026-12-28
 
 Доработка после аудита: подтверждение удаления и диагностика ошибок. Новых функций нет.

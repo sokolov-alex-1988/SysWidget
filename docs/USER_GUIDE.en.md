@@ -25,7 +25,7 @@ The script downloads the latest release, verifies its SHA-256, unpacks to `%LOCA
 
 ### Manually / portable
 
-1. Download `SysWidget-2.0.2-portable.zip` from Releases.
+1. Download `SysWidget-2.0.3-portable.zip` from Releases.
 2. Unpack into any writable folder (not `Program Files`).
 3. Run `SysWidget.exe`. If SmartScreen appears, choose “More info” → “Run anyway” (the file is not code-signed).
 4. To keep settings next to the exe (USB stick), create an empty `portable.flag` file beside it.
@@ -51,7 +51,7 @@ By default `%LOCALAPPDATA%\SysWidget`; in portable mode — next to the exe. Set
 - Shows RAM, CPU, each disk, GPU, network and peripheral charge.
 - Drag the bottom-right corner to resize the card (60–125%); the scale is remembered. The Scale chips in Settings are 90–125%.
 - Any row can be hidden in Settings → Look (or through the card menu).
-- Click a row to see the top processes loading the system; end a process only after confirmation.
+- Click a row to see the top processes loading the system; end a process only after confirmation. The Network row panel also shows the current top talker and its speed (“Top talker: chrome.exe · 2.3 MB/s”).
 - The tray icon shows alerts; the right-click menu has Show/Hide, Free memory, Alerts, Peripherals, Always on top, Run at sign-in, Monitoring window, Settings, Exit.
 - Memory release (“⚡”) works only when RAM is really low and touches idle background programs only.
 
@@ -63,7 +63,7 @@ Any table can be saved as CSV or copied; column widths are remembered. `Ctrl+K` 
 
 ### 1. Monitor
 
-CPU and GPU charts with per-core mini-charts, core/thread count, Load avg, uptime and period switch (1 min / 10 min / 1 h / 24 h); RAM with maker and speed; disks with I/O, free space, SMART and “lasts about N days”; network chart and top processes. Themes: **Dark** (warm near-black) and **Light** (warm light).
+CPU and GPU charts with per-core mini-charts, core/thread count, Load avg, uptime and period switch (1 min / 10 min / 1 h / 24 h); RAM with maker and speed; disks with I/O, free space, SMART and “lasts about N days”; network chart and top processes. Themes: **Dark** (warm near-black) and **Light** (warm light); accents: **Green**, **Amber**, **Blue** (Settings → Look → Accent, applied after restart).
 
 ### 2. Processes
 
@@ -74,7 +74,7 @@ Table with icon, product, risk bar (click for reasons), startup, CPU, RAM, disk,
 
 ### 3. Startup
 
-- **Startup entries** — registry Run keys, Startup folders, scheduled tasks and third-party services, with impact, risk and signature. Disable/enable without deleting; delay start (10 s … 5 min; the widget must be set to run at sign-in for registry/folder entries); alert about new entries; **Hidden places…** read-only report (IFEO, AppInit_DLLs, Winlogon, WMI subscriptions, RunOnce, Explorer add-ons).
+- **Startup entries** — registry Run keys, Startup folders, scheduled tasks and third-party services, with impact, risk and signature. Disable/enable without deleting; delay start (10 s … 5 min; the widget must be set to run at sign-in for registry/folder entries); alert about new entries; **Hidden places…** read-only window (IFEO, AppInit_DLLs, Winlogon, WMI subscriptions, RunOnce, Explorer add-ons) with a risk score and “Why” per entry, “All / Suspicious / Show ignored” filters, “Ignore / Restore” (stored in `hidden-ignore.txt`, ignored entries are excluded from the PC health summary), “Copy report” and “Save…”.
 - **Speed up boot…** — wizard: Windows boot-time history from the Diagnostics-Performance log, batch delayed start for third-party programs, tasks and services (15 s … 2 min), disabling noticeable startup entries, and a reversible Fast Startup switch. Nothing changes without confirmation; every change goes to Actions → Checkpoints & undo → Undo.
 - **Services** — start/stop/restart, startup type including delayed auto-start.
 - **Scheduler** — all Windows tasks: run, stop, enable, disable.
@@ -135,7 +135,7 @@ Load by day (30 days) and hour (7 days): CPU, RAM, GPU, disk and network, plus d
 
 ## Settings
 
-- **Look** — theme (Dark / Light), scan lines and text glow, card rows visibility and order, quiet in fullscreen.
+- **Look** — theme (Dark / Light), accent (Green / Amber / Blue), scan lines and text glow, card rows visibility and order, quiet in fullscreen.
 - **Data** — history, alerts, thresholds, import/export of settings and rules to a single `*.swpack` file.
 - **System** — run at sign-in, check for updates, driver/system options.
 

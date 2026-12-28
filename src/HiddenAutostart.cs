@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Management;
@@ -388,12 +389,102 @@ namespace SysWidget
             }
             catch { }
 
+            Annotate(l);
             return l;
         }
 
         static bool underWindowsOrEmpty(string file)
         {
             return string.IsNullOrEmpty(file) || UnderWindows(file);
+        }
+
+        // ------------------------------------------------------------ оценка риска и игнорирование
+
+        static readonly object IgnoreGate = new object();
+        static HashSet<string> _ignored;
+        static string IgnorePath { get { return AppPaths.File_("hidden-ignore.txt"); } }
+
+        static void EnsureIgnore()
+        {
+            if (_ignored != null) return;
+            _ignored = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (!File.Exists(IgnorePath)) return;
+                foreach (string line in File.ReadAllLines(IgnorePath, Encoding.UTF8))
+                    if (line.Trim().Length > 0) _ignored.Add(line.Trim());
+            }
+            catch (Exception ex) { ErrorLog.Write("hidden ignore load", ex); }
+        }
+
+        static void SaveIgnore()
+        {
+            try
+            {
+                var sb = new StringBuilder();
+                foreach (string k in _ignored) sb.Append(k).Append('\n');
+                AtomicFile.WriteAllText(IgnorePath, sb.ToString());
+            }
+            catch (Exception ex) { ErrorLog.Write("hidden ignore save", ex); }
+        }
+
+        /// <summary>Ключ записи для списка игнорирования (место, модуль, имя, файл).</summary>
+        public static string KeyOf(PcRow r)
+        {
+            return (r.Kind ?? "") + "|" + (r.Module ?? "") + "|" + (r.Name ?? "") + "|" + (r.Path ?? "");
+        }
+
+        public static bool IsIgnored(PcRow r)
+        {
+            lock (IgnoreGate)
+            {
+                EnsureIgnore();
+                return _ignored.Contains(KeyOf(r));
+            }
+        }
+
+        public static void SetIgnored(PcRow r, bool on)
+        {
+            lock (IgnoreGate)
+            {
+                EnsureIgnore();
+                string k = KeyOf(r);
+                if (on) _ignored.Add(k); else _ignored.Remove(k);
+                SaveIgnore();
+            }
+        }
+
+        /// <summary>Подозрительная запись: опасный механизм или оценка риска файла ≥ 25 %.</summary>
+        public static bool IsSuspicious(PcRow r)
+        {
+            return r.Severity >= 2 || r.Risk >= 25;
+        }
+
+        /// <summary>Оценка риска файла записи той же эвристикой, что в процессах и автозагрузке.</summary>
+        static void Annotate(List<PcRow> l)
+        {
+            foreach (PcRow r in l)
+            {
+                string p = (r.Path ?? "").Trim().Trim('"');
+                if (p.Length == 0 || !File.Exists(p)) continue;
+                try
+                {
+                    var pr = new ProcRow { Path = p, Name = Path.GetFileName(p) };
+                    try
+                    {
+                        FileVersionInfo vi = FileVersionInfo.GetVersionInfo(p);
+                        pr.Company = (vi.CompanyName ?? "").Trim();
+                        pr.Product = (vi.FileDescription ?? "").Trim();
+                    }
+                    catch { }
+                    SigInfo sig = SigCheck.Check(p);
+                    if (sig != null) { pr.Signed = sig.Status; pr.Publisher = sig.Publisher; pr.SigNote = sig.Note; }
+                    ProcCollector.Score(pr);
+                    r.Risk = pr.Risk;
+                    r.RiskWhy = pr.RiskWhy;
+                }
+                catch (Exception ex) { ErrorLog.Write("hidden risk " + p, ex); }
+            }
         }
 
         /// <summary>Текст отчёта «Скрытые точки автозапуска»; count — сколько записей найдено.</summary>
@@ -413,9 +504,22 @@ namespace SysWidget
                     "Nothing found: no launch hijacks, AppInit_DLLs, WMI subscriptions, RunOnce entries or third-party add-ons detected."));
                 return sb.ToString();
             }
+            int wild = 0, ignored = 0;
+            var shownList = new List<PcRow>();
+            foreach (PcRow r in list)
+            {
+                if (IsIgnored(r)) { ignored++; continue; }
+                shownList.Add(r);
+                if (IsSuspicious(r)) wild++;
+            }
+            if (wild > 0)
+                sb.AppendLine(Lang.S("Подозрительных: ", "Suspicious: ") + wild + Lang.S(" из ", " of ") + shownList.Count);
+            if (ignored > 0)
+                sb.AppendLine(Lang.S("Игнорируется: ", "Ignored: ") + ignored);
+            if (wild > 0 || ignored > 0) sb.AppendLine();
             var order = new List<string>();
             var groups = new Dictionary<string, List<PcRow>>();
-            foreach (PcRow r in list)
+            foreach (PcRow r in shownList)
             {
                 string g = r.Module ?? "";
                 if (!groups.ContainsKey(g)) { groups[g] = new List<PcRow>(); order.Add(g); }
@@ -428,11 +532,13 @@ namespace SysWidget
                 foreach (PcRow r in rows)
                 {
                     sb.AppendLine((r.Severity >= 2 ? "! " : "- ") + r.Name + (r.Detail.Length > 0 ? ": " + r.Detail : ""));
+                    if (r.Risk > 0 || r.RiskWhy.Length > 0)
+                        sb.AppendLine("    " + Lang.S("Риск: ", "Risk: ") + r.Risk + "%" + (r.RiskWhy.Length > 0 ? " — " + r.RiskWhy : ""));
                     if (r.Hint.Length > 0) sb.AppendLine("    " + r.Hint);
                 }
                 sb.AppendLine();
             }
-            sb.AppendLine(Lang.S("Всего записей: ", "Total entries: ") + list.Count);
+            sb.AppendLine(Lang.S("Всего записей: ", "Total entries: ") + shownList.Count);
             return sb.ToString();
         }
     }

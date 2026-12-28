@@ -523,6 +523,7 @@ namespace SysWidget
                 var hidRisky = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (PcRow r in hid)
                 {
+                    if (HiddenAutostart.IsIgnored(r)) continue;
                     // в сводку идут только высокорисковые механизмы; RunOnce и надстройки — в подробном отчёте
                     if (r.Kind != "ifeo" && r.Kind != "appinit" && r.Kind != "winlogon" && r.Kind != "wmi" && r.Kind != "policy" && r.Kind != "shellexec") continue;
                     hidRisky.Add(r.Module + (r.Name.Length > 0 ? ": " + r.Name : ""));

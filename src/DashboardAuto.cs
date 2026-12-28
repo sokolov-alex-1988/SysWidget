@@ -367,9 +367,10 @@ namespace SysWidget
             SetText(_auStatus, Lang.S("Ищу скрытые точки автозапуска…", "Looking for hidden startup locations…"));
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
-                string text; int count = 0;
-                try { text = HiddenAutostart.Report(out count); }
-                catch (Exception ex) { ErrorLog.Write("hidden autostart", ex); text = ex.Message; }
+                List<PcRow> list = null;
+                string err = "";
+                try { list = HiddenAutostart.Scan(); }
+                catch (Exception ex) { ErrorLog.Write("hidden autostart", ex); err = ex.Message; }
                 Window w = _win;
                 if (w == null) return;
                 try
@@ -378,7 +379,12 @@ namespace SysWidget
                     {
                         if (_win == null) return;
                         AutoUpdateStatus();
-                        ReportWindow.Show(_win, Lang.S("Скрытые точки автозапуска", "Hidden startup locations"), text, "hidden-autostart.txt");
+                        if (list == null)
+                        {
+                            DarkDialog.Show(_win, err, Lang.S("Скрытые точки автозапуска", "Hidden startup locations"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                            return;
+                        }
+                        HiddenPlacesWindow.Show(_win, list);
                     });
                 }
                 catch { }

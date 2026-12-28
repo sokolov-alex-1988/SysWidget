@@ -151,12 +151,30 @@ namespace SysWidget
 
         /// <summary>
         /// Выбрать палитру темы из настроек. Вызывается один раз при старте — до создания окон, меню и значка трея:
-        /// они читают Theme в конструкторах. Тема 0 — «Тёмная», 1 — «Светлая».
+        /// они читают Theme в конструкторах. Тема 0 — «Тёмная», 1 — «Светлая»; акцент — зелёный, янтарный или голубой.
         /// </summary>
         public static void Apply()
         {
-            if (Prefs.ThemeChoice == 1) { ApplyLight(); return; }
-            ApplyDark();
+            if (Prefs.ThemeChoice == 1) ApplyLight(); else ApplyDark();
+            ApplyAccent();
+        }
+
+        /// <summary>Акцентная палитра поверх выбранной темы: кнопки, выбранные чипы, заголовки, капли в трее.</summary>
+        static void ApplyAccent()
+        {
+            if (Prefs.AccentChoice != 1 && Prefs.AccentChoice != 2) return;     // 0 — зелёный уже в теме
+            bool light = Prefs.ThemeChoice == 1;
+            if (Prefs.AccentChoice == 1)
+            {
+                Accent = light ? "#FF985A00" : "#FFFABD2F";
+                TrayBody = "#FABD2F";
+            }
+            else
+            {
+                Accent = light ? "#FF1F6B70" : "#FF7FB4CA";
+                TrayBody = "#7FB4CA";
+            }
+            SurfaceActive = Fade(Accent, light ? (byte)0x33 : (byte)0x40);
         }
 
         /// <summary>

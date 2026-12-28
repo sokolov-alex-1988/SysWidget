@@ -191,6 +191,12 @@ namespace SysWidget
                         : gpu ? Lang.S("ГП · топ процессов", "GPU · top processes")
                         : net ? Lang.S("Сеть · с кем соединены процессы", "Network · who is connected")
                         : Lang.S("ОЗУ · топ процессов", "RAM · top processes");
+            if (net)
+            {
+                string topName; double topBps;
+                if (NetTop.GetTop(out topName, out topBps))
+                    _title.Text = Lang.S("Сеть · активнее всего: ", "Network · top talker: ") + topName + " · " + ProcGrid.Rate(topBps);
+            }
             _title.Foreground = Theme.B(cpu ? Theme.CpuColor : disk ? Theme.SsdColor : gpu ? Theme.GpuColor
                                         : net ? Theme.NetColor : Theme.RamColor);
 
