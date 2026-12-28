@@ -176,7 +176,7 @@ namespace SysWidget
                 if (!Directory.Exists(parent)) return;
                 if (Directory.GetFileSystemEntries(parent).Length == 0) Directory.Delete(parent, false);
             }
-            catch { }
+            catch (Exception ex) { ErrorLog.Write("clean empty parent " + deletedPath, ex); }
         }
 
         // ============================================================ операции с правами администратора

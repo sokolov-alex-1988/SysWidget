@@ -34,6 +34,7 @@ namespace SysWidget
         static readonly object Gate = new object();
         static List<QuarantineRule> _rules;
         static readonly Dictionary<string, DateTime> LastLog = new Dictionary<string, DateTime>();
+        static readonly Dictionary<string, DateTime> LastErr = new Dictionary<string, DateTime>();
         public static volatile int Version;
 
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -240,7 +241,18 @@ namespace SysWidget
                             !string.Equals(NormPath(ImagePath(p.Id)), rule.Path, StringComparison.OrdinalIgnoreCase)) continue;
                         p.Kill(); killed++;
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        // Tick идёт каждые 3 с: ошибку одного правила пишем в error.log не чаще раза в 10 минут
+                        DateTime prevErr;
+                        bool log;
+                        lock (Gate)
+                        {
+                            log = !LastErr.TryGetValue(rule.Name, out prevErr) || (DateTime.Now - prevErr).TotalSeconds > 600;
+                            if (log) LastErr[rule.Name] = DateTime.Now;
+                        }
+                        if (log) ErrorLog.Write("quarantine kill " + rule.Name, ex);
+                    }
                     finally { p.Dispose(); }
                 }
                 if (killed == 0) continue;

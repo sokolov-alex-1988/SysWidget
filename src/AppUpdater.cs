@@ -205,6 +205,49 @@ namespace SysWidget
             }
         }
 
+        /// <summary>
+        /// Проверить подпись SysWidget.exe внутри архива обновления. Пустая строка — можно ставить;
+        /// signed=false — подписи нет (не ошибка, но вызывающий предупреждает пользователя и пишет в журнал);
+        /// непустая строка — подпись есть, но недействительна, установку надо отменить.
+        /// </summary>
+        public static string CheckZipExeSignature(string zipPath, out bool signed)
+        {
+            signed = false;
+            string dir = null;
+            try
+            {
+                using (ZipArchive z = ZipFile.OpenRead(zipPath))
+                {
+                    ZipArchiveEntry exe = null;
+                    foreach (ZipArchiveEntry e in z.Entries)
+                    {
+                        string n = (e.FullName ?? "").Replace('\\', '/');
+                        if (n.Equals("SysWidget.exe", StringComparison.OrdinalIgnoreCase)
+                            || n.EndsWith("/SysWidget.exe", StringComparison.OrdinalIgnoreCase)) { exe = e; break; }
+                    }
+                    if (exe == null) return Lang.S("В архиве нет SysWidget.exe.", "The archive has no SysWidget.exe.");
+                    dir = Path.Combine(Path.GetTempPath(), "SysWidgetSig-" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(dir);
+                    string tmp = Path.Combine(dir, "SysWidget.exe");
+                    exe.ExtractToFile(tmp, true);
+                    SigInfo si = SigCheck.Check(tmp);
+                    if (si.Status == 2) return "";      // подписи нет — signed остаётся false
+                    if (si.Status == 1) { signed = true; return ""; }
+                    return Lang.S("Цифровая подпись SysWidget.exe недействительна (", "The SysWidget.exe digital signature is not valid (")
+                        + si.Note + ") — " + Lang.S("установка отменена.", "installation cancelled.");
+                }
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("update signature check", ex);
+                return Lang.S("Не удалось проверить подпись SysWidget.exe: ", "Could not verify the SysWidget.exe signature: ") + ex.Message;
+            }
+            finally
+            {
+                if (dir != null) { try { Directory.Delete(dir, true); } catch { } }
+            }
+        }
+
         /// <summary>Скачать архив обновления, проверить zip и SHA-256 (обязательно: без контрольной суммы обновление не ставится).</summary>
         public static string DownloadAndVerify(ReleaseInfo rel, string zipPath, Action<long, long> progress)
         {
@@ -275,7 +318,7 @@ namespace SysWidget
 
         static string Q(string s) { return "'" + (s ?? "").Replace("'", "''") + "'"; }
 
-        static string BuildScript(int waitPid, string targetDir, string zipPath, bool shortcut, bool portable, string sha)
+        static string BuildScript(int waitPid, string targetDir, string zipPath, bool shortcut, bool portable, string sha, string logPath)
         {
             var sb = new StringBuilder();
             sb.AppendLine("$ErrorActionPreference = 'Stop'");
@@ -285,6 +328,7 @@ namespace SysWidget
             sb.AppendLine("$Shortcut = " + (shortcut ? 1 : 0));
             sb.AppendLine("$Portable = " + (portable ? 1 : 0));
             sb.AppendLine("$Sha = " + Q(sha));
+            sb.AppendLine("$LogPath = " + Q(logPath ?? ""));
             sb.AppendLine("try {");
             sb.AppendLine("  Write-Host ''");
             sb.AppendLine("  Write-Host " + Q(Lang.S("SysWidget — установка обновления", "SysWidget — installing update")) + " -ForegroundColor Cyan");
@@ -307,6 +351,10 @@ namespace SysWidget
             sb.AppendLine("  if (-not (Test-Path -LiteralPath (Join-Path $src 'SysWidget.exe'))) { throw " + Q(Lang.S("В архиве нет папки SysWidget с программой.", "The archive has no SysWidget folder with the program.")) + " }");
             sb.AppendLine("  $sig = Get-AuthenticodeSignature -LiteralPath (Join-Path $src 'SysWidget.exe')");
             sb.AppendLine("  if ($sig.SignerCertificate -ne $null -and $sig.Status -ne 'Valid') { throw " + Q(Lang.S("Цифровая подпись SysWidget.exe недействительна — установка отменена.", "The SysWidget.exe digital signature is not valid — installation cancelled.")) + " }");
+            sb.AppendLine("  if ($sig.SignerCertificate -eq $null) {");
+            sb.AppendLine("    Write-Host " + Q(Lang.S("Внимание: SysWidget.exe не подписан издателем — проверьте SHA-256 архива вручную.", "Warning: SysWidget.exe is not signed by a publisher — verify the archive SHA-256 manually.")) + " -ForegroundColor Yellow");
+            sb.AppendLine("    if ($LogPath) { try { Add-Content -LiteralPath $LogPath -Value ((Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' [update signature] SysWidget.exe is not signed; archive SHA-256: ' + $Sha) -Encoding UTF8 } catch { } }");
+            sb.AppendLine("  }");
             sb.AppendLine("  Write-Host ((" + Q(Lang.S("Устанавливаю файлы в ", "Installing files to ")) + ") + $Target)");
             sb.AppendLine("  New-Item -ItemType Directory -Path $Target -Force | Out-Null");
             sb.AppendLine("  foreach ($f in @('SysWidget.exe','SysWidget.exe.config','icon.ico','README.md','CHANGELOG.md','LICENSE')) {");
@@ -374,7 +422,7 @@ namespace SysWidget
                 string cur = CurrentExeDir();
                 bool portable = SameDir(targetDir, cur) ? File.Exists(Path.Combine(targetDir, "portable.flag")) : true;
                 bool needAdmin = !CanWriteTarget(targetDir);
-                string script = BuildScript(waitPid, targetDir, Path.GetFullPath(zipPath), shortcut, portable, expectedSha);
+                string script = BuildScript(waitPid, targetDir, Path.GetFullPath(zipPath), shortcut, portable, expectedSha, ErrorLog.Path);
                 string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
                 string args = "-NoProfile -ExecutionPolicy Bypass -EncodedCommand " + encoded;
                 var psi = new ProcessStartInfo("powershell.exe", args);

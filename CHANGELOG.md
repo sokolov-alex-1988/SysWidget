@@ -1,5 +1,19 @@
 # Changelog / История изменений
 
+## 2.0.2 — 2026-12-28
+
+Доработка после аудита: подтверждение удаления и диагностика ошибок. Новых функций нет.
+
+**RU**
+- **Удаление программ**: в подтверждении показывается команда деинсталлятора (путь и аргументы); для записей пользователя (HKCU) — предупреждение, что такую запись может создать любая программа от вашего имени.
+- **Журнал ошибок**: сбои вспомогательных операций (уборка опустевшей папки, обновление окна шредера, завершение процесса карантином) теперь пишутся в `error.log`, а не теряются; ошибки карантина — не чаще раза в 10 минут на правило.
+- **Самообновление**: если `SysWidget.exe` в архиве не подписан издателем, диалог обновления предупреждает об этом, показывает SHA-256 архива и спрашивает подтверждение; окно установки выводит предупреждение, событие записывается в `error.log`. Недействительная подпись по-прежнему отменяет установку.
+
+**EN**
+- **Program removal**: the confirmation shows the uninstaller command (path and arguments); for per-user (HKCU) records it warns that any program can create such a record under your account.
+- **Error log**: failures of auxiliary operations (removing an emptied folder, updating the shredder window, a quarantine kill) are now written to `error.log` instead of being swallowed; quarantine errors are logged at most once per 10 minutes per rule.
+- **Self-update**: if the archive's `SysWidget.exe` is not signed by a publisher, the update dialog warns about it, shows the archive SHA-256 and asks for confirmation; the installer window prints a warning and the event is logged to `error.log`. An invalid signature still cancels the installation.
+
 ## 2.0.1 — 2026-12-28
 
 Правки по аудиту кода: безопасность, надёжность и корректность. Новых функций нет.

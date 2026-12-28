@@ -449,7 +449,7 @@ namespace SysWidget
                             DarkDialog.Show(win, box.ToString(), caption, MessageBoxButton.OK, errs.Count == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
                         });
                     }
-                    catch { }
+                    catch (Exception ex) { ErrorLog.Write("shred ui", ex); }
                 });
             };
 

@@ -211,6 +211,31 @@ namespace SysWidget
                             + (pct >= 0 ? pct + "%" : (got / 1048576.0).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture) + Lang.S(" МБ", " MB"));
                         try { win.Dispatcher.BeginInvoke((Action)delegate { if (!busy) return; status.Text = txt; }); } catch { }
                     });
+                    if (err.Length == 0)
+                    {
+                        bool signed;
+                        err = AppUpdater.CheckZipExeSignature(zipPath, out signed);
+                        if (err.Length == 0 && !signed)
+                        {
+                            ErrorLog.Write("update signature", "Архив обновления v" + rel.Version + " не подписан издателем; SHA-256 " + rel.Sha256 + "; " + zipPath);
+                            MessageBoxResult answer = MessageBoxResult.No;
+                            try
+                            {
+                                win.Dispatcher.Invoke((Action)delegate
+                                {
+                                    answer = DarkDialog.Show(win,
+                                        Lang.S("Архив скачан, но SysWidget.exe в нём не подписан издателем.\n\nSHA-256 архива:\n", "The archive is downloaded, but SysWidget.exe is not signed by a publisher.\n\nArchive SHA-256:\n")
+                                        + rel.Sha256
+                                        + "\n\n" + Lang.S("Сверьте его с контрольной суммой в описании релиза GitHub. Продолжить установку?", "Compare it with the checksum on the GitHub release page. Continue the installation?"),
+                                        Lang.S("Обновление не подписано", "Update is not signed"),
+                                        MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                                });
+                            }
+                            catch { answer = MessageBoxResult.No; }
+                            if (answer != MessageBoxResult.Yes)
+                                err = Lang.S("Установка отменена: обновление не подписано издателем.", "Installation cancelled: the update is not signed by a publisher.");
+                        }
+                    }
                     if (err.Length == 0) err = AppUpdater.StartInstall(zipPath, target, shortcut, waitPid, rel.Sha256);
                     try
                     {

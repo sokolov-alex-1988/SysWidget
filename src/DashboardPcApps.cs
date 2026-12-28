@@ -144,8 +144,14 @@ namespace SysWidget
                     Lang.S("Установленные программы", "Installed programs"), MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
+            string cmdShown = r.Path ?? "";
+            if (cmdShown.Length > 600) cmdShown = cmdShown.Substring(0, 600) + "…";
             string msg = Lang.S("Удалить программу «", "Remove the program “") + r.Name + Lang.S("»?\n\nЗапустится её штатный деинсталлятор — без прав администратора (если ему нужны права, Windows покажет запрос UAC). Он откроет своё окно. После удаления виджет найдёт остатки — папки установки и данных (кэши, логи, сохранения), ключи реестра, ярлыки, службы, задачи, правила брандмауэра. Удаление остатков — только после вашего подтверждения в чек-листе.",
-                "?\n\nIts own uninstaller will start — without administrator rights (if it needs them, Windows will show a UAC prompt). It opens its own window. When it finishes, the widget will find leftovers — install and data folders (caches, logs, saves), registry keys, shortcuts, services, tasks, firewall rules. Leftovers are deleted only after you confirm the checklist.");
+                "?\n\nIts own uninstaller will start — without administrator rights (if it needs them, Windows will show a UAC prompt). It opens its own window. When it finishes, the widget will find leftovers — install and data folders (caches, logs, saves), registry keys, shortcuts, services, tasks, firewall rules. Leftovers are deleted only after you confirm the checklist.")
+                + "\n\n" + Lang.S("Команда деинсталлятора:\n", "Uninstaller command:\n") + cmdShown;
+            if (string.Equals(r.RegHive, "HKCU", StringComparison.OrdinalIgnoreCase))
+                msg += "\n\n" + Lang.S("Запись пользователя (HKCU) — может быть создана любой программой от вашего имени.",
+                                        "A per-user record (HKCU) — any program can create it under your account.");
             if (DarkDialog.Show(_win, msg, Lang.S("Установленные программы", "Installed programs"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
 
             _dxProgStage = 1;
