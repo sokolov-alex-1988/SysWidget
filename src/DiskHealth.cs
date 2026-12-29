@@ -22,6 +22,9 @@ namespace SysWidget
         static DateTime _at = DateTime.MinValue;
         static bool _busy;
 
+        /// <summary>Идёт фоновое чтение состояния дисков.</summary>
+        public static bool Busy { get { lock (Gate) return _busy; } }
+
         /// <summary>Текст состояния диска («исправен», «предупреждение»…) или пусто, если неизвестно.</summary>
         public static string Get(int index)
         {

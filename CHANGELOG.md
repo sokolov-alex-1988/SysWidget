@@ -1,5 +1,29 @@
 # Changelog / История изменений
 
+## 2.0.16 — 2026-12-29
+
+**RU**
+- **Установка необязательного драйвера**: выбранный в «Диагностика → Обновления» драйвер больше не пропускается из-за флага Windows «может запросить ввод пользователя» — раньше установка отменялась с советом поставить его в Центре обновления, где такого драйвера могло не быть. Теперь он ставится через Windows Update Agent в тихом режиме после вашего подтверждения в диалоге.
+
+**EN**
+- **Optional driver installation**: a driver selected in Diagnostics → Updates is no longer skipped because of Windows’ “may request user input” flag — previously the install was cancelled with advice to install it in Windows Update, where the driver might not be listed. Now it is installed through Windows Update Agent in quiet mode after your confirmation in the dialog.
+
+## 2.0.15 — 2026-12-29
+
+**RU**
+- **Единый индикатор «Обновление…» во всей «Диагностике»**: при нажатии «Обновить» (а также при первом открытии раздела) список скрывается, по центру показывается «Обновление…», затем появляются свежие данные. Работает в «Здоровье дисков», «USB и устройства», «Обновления», «Очистка диска», «Состояние ПК», «Установленные программы», а также в журналах, «Паспорте ПК», «Проверке безопасности» и «Почему файл занят». Вместо старого списка и дублирующих подписей внизу («обновляю…», «читаю…», «работаю…») во время обновления — только надпись по центру. «Занято на диске» не тронуто: там своя строка прогресса сканирования.
+
+**EN**
+- **Unified “Refreshing…” indicator across Diagnostics**: pressing “Refresh” (or opening a section for the first time) hides the list, shows “Refreshing…” in the centre, then the fresh data appears. Works in Disk health, USB and devices, Updates, Disk cleanup, PC health, Installed programs, and also in logs, PC passport, Security check and Why is this file busy. While refreshing there is only the centre message — no stale list and no duplicate bottom captions (“refreshing…”, “reading…”). Disk usage is unchanged: it has its own scan progress line.
+
+## 2.0.14 — 2026-12-29
+
+**RU**
+- **Программы, кнопка «Обновить»**: на время перечитывания списка он скрывается, по центру показывается «Обновляю список программ…», затем список появляется. То же при первом открытии раздела — вместо пустого экрана видно, что список загружается.
+
+**EN**
+- **Apps, “Refresh” button**: while the list is being re-read it is hidden and “Refreshing the program list…” appears in the centre; then the list comes back. The same happens when the section is opened for the first time — instead of a blank screen it shows that the list is loading.
+
 ## 2.0.13 — 2026-12-29
 
 **RU**

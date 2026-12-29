@@ -342,7 +342,10 @@ namespace SysWidget
                 matched = true;
                 bool needInput = false;
                 try { needInput = (bool)u.InstallationBehavior.CanRequestUserInput; } catch { }
-                if (needInput) { res.Lines.Add(Lang.S("пропущено, нужно ваше участие: ", "skipped, needs your input: ") + title); continue; }
+                // при массовой установке программных обновлений пропускаем те, что могут спросить пользователя;
+                // выбранный драйвер ставим по явному подтверждению из диалога — даже если Windows помечает его
+                // «может запросить ввод» (в Центре обновления такой драйвер может и не показываться)
+                if (needInput && driverTitle == null) { res.Lines.Add(Lang.S("пропущено, нужно ваше участие: ", "skipped, needs your input: ") + title); continue; }
                 try { if (!(bool)u.EulaAccepted) u.AcceptEula(); } catch { }
                 pick.Add(u);
                 if (driverTitle != null) break;
@@ -350,7 +353,7 @@ namespace SysWidget
             if (driverTitle != null && (int)pick.Count == 0)
             {
                 res.Error = matched
-                    ? Lang.S("драйвер требует подтверждения в Центре обновления Windows — установите его там («Дополнительные параметры → Необязательные обновления»)", "the driver needs confirmation in Windows Update — install it there (“Advanced options → Optional updates”)")
+                    ? Lang.S("не удалось подготовить драйвер к установке — нажмите «Обновить» и попробуйте снова", "could not prepare the driver for installation — press Refresh and try again")
                     : Lang.S("необязательный драйвер не найден в списке обновлений Windows (возможно, уже установлен) — нажмите «Обновить»", "the optional driver was not found in Windows Update (it may already be installed) — press Refresh");
                 return;
             }

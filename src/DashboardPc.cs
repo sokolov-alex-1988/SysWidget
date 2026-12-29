@@ -181,6 +181,9 @@ namespace SysWidget
             _dxCleanOnly.Clear();
             _dxProgOnly.Clear();
             _dxCleanBusy = false;
+            _dxCleanRunning = false;
+            _dxHealthRefreshing = false;
+            if (_dxHealthRefTimer != null) { _dxHealthRefTimer.Stop(); _dxHealthRefTimer = null; }
             var host = new Grid();
             host.Visibility = Visibility.Collapsed;
             host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -599,10 +602,19 @@ namespace SysWidget
         void DxRefreshAll()
         {
             if (DxMode.IsList(_dxMode)) DxMoreRefresh();
-            else if (_dxMode == DxMode.FileLock) { if (_dxLockPath.Length > 0) DxLockScan(_dxLockPath); }
+            else if (_dxMode == DxMode.FileLock) { if (_dxLockPath.Length > 0) DxLockScan(_dxLockPath); DxFill(); }
             else if (_dxMode == DxMode.Fixes) { }
-            else if (!DxMode.IsLog(_dxMode)) { _dxPass = null; _dxSec = null; DxLoadInfo(null); }
-            else DxLoad(true);
+            else if (!DxMode.IsLog(_dxMode)) { _dxPass = null; _dxSec = null; DxLoadInfo(null); DxFill(); }
+            else { DxLoad(true); DxFill(); }
+        }
+
+        /// <summary>Идёт обновление страницы не-списковых разделов «Диагностики» (журналы, паспорт/проверка безопасности, «Почему файл занят»).</summary>
+        bool DxPageRefreshing()
+        {
+            if (DxMode.IsLog(_dxMode)) return _dxBusy;
+            if (DxMode.IsInfo(_dxMode)) return _dxInfoBusy;
+            if (_dxMode == DxMode.FileLock) return _dxLockBusy;
+            return false;
         }
 
         void DxLoad(bool force)
@@ -612,7 +624,7 @@ namespace SysWidget
             _dxBusy = true;
             int period = _dxPeriod;
             int hours = DxHours[period];
-            SetText(_dxStatus, Lang.S("Читаю журналы Windows… (до нескольких секунд)", "Reading Windows logs… (a few seconds)"));
+            DxFill();       // список скрывается, по центру — «Обновление…»
             ThreadPool.QueueUserWorkItem(delegate
             {
                 PcData d = null;
@@ -648,8 +660,18 @@ namespace SysWidget
                 else _dx.KeyOf = delegate(object o) { return o.GetHashCode().ToString(CultureInfo.InvariantCulture); };
             }
             var items = new List<object>();
-            if (DxMode.IsList(_dxMode)) { List<PcRow> more = DxItems2(_dxMode); if (more != null) foreach (PcRow r in more) items.Add(r); }
-            else if (_dxMode == DxMode.FileLock) { if (_dxLock != null) foreach (PcRow r in _dxLock) items.Add(r); }
+            if (DxMode.IsList(_dxMode))
+            {
+                // во время обновления список скрыт: по центру показывается «Обновление…»
+                if (!DxListRefreshing())
+                {
+                    List<PcRow> more = DxItems2(_dxMode);
+                    // DxItems2 мог сам запустить фоновое чтение (например, «Очистка диска» при открытии) —
+                    // тогда строки не показываем до его завершения
+                    if (!DxListRefreshing() && more != null) foreach (PcRow r in more) items.Add(r);
+                }
+            }
+            else if (_dxMode == DxMode.FileLock) { if (_dxLock != null && !_dxLockBusy) foreach (PcRow r in _dxLock) items.Add(r); }
             else if (_dxMode == DxMode.Fixes)
             {
                 if (_dxFix == null) _dxFix = PcFixes.List();
@@ -659,9 +681,9 @@ namespace SysWidget
             {
                 List<PcRow> info = _dxMode == DxMode.Passport ? _dxPass : _dxSec;
                 if (info == null) DxLoadInfo(null);
-                else foreach (PcRow r in info) items.Add(r);
+                else if (!_dxInfoBusy) foreach (PcRow r in info) items.Add(r);
             }
-            else if (_dxData != null)
+            else if (_dxData != null && !_dxBusy)
             {
                 List<PcRow> src = _dxMode == DxMode.Events ? _dxData.Events : _dxMode == DxMode.Crashes ? _dxData.Crashes : _dxMode == DxMode.FailingApps ? _dxData.Apps : _dxData.Boot;
                 foreach (PcRow r in src) items.Add(r);
@@ -681,7 +703,6 @@ namespace SysWidget
             // таблицах и списках — в нижней строке не дублируем; остаётся только живое состояние
             string s = "";
             if (_dxMode == DxMode.FileLock && _dxLockPath.Length > 0) s = _dxLockPath;
-            if (_dxBusy || _dxLockBusy || (_dxInfoBusy && DxMode.IsInfo(_dxMode))) s += Lang.S("     обновляю…", "     refreshing…");
             SetText(_dxStatus, s.Trim());
 
             string hint = "";
@@ -693,10 +714,12 @@ namespace SysWidget
             else if (_dxData != null) hint = Lang.S("Обновлено ", "Updated ") + _dxData.Stamp.ToString("HH:mm:ss");
             SetText(_dxHint, hint);
 
-            if (view == 0 && !_dxBusy && !_dxLockBusy && !(_dxInfoBusy && DxMode.IsInfo(_dxMode)))
+            bool pageRefreshing = DxPageRefreshing();
+            if (view == 0 && (pageRefreshing || (!_dxBusy && !_dxLockBusy && !(_dxInfoBusy && DxMode.IsInfo(_dxMode)))))
             {
                 string m;
-                if (_dxMode == DxMode.FileLock) m = _dxLockErr.Length > 0 ? _dxLockErr : _dxLockPath.Length == 0
+                if (pageRefreshing) m = DxRefreshingWord();
+                else if (_dxMode == DxMode.FileLock) m = _dxLockErr.Length > 0 ? _dxLockErr : _dxLockPath.Length == 0
                     ? Lang.S("Нажмите «Выбрать файл…» или «Выбрать папку…» — здесь появятся программы и службы, которые держат файл открытым. Так узнают, почему файл не удаляется или не переименовывается («файл используется другим процессом»).",
                              "Press “Choose file…” or “Choose folder…” — the programs and services that hold the file open will appear here. That is how you find out why a file cannot be deleted or renamed (“in use by another process”).")
                     : Lang.S("Никто не держит этот файл (или папку): его можно удалять и переименовывать. Если Windows всё равно не даёт — файл может держать система на уровне драйвера: перезагрузите компьютер.",
@@ -723,7 +746,6 @@ namespace SysWidget
         {
             if (_dxInfoBusy) return;
             _dxInfoBusy = true;
-            SetText(_dxStatus, Lang.S("Собираю сведения о компьютере… (несколько секунд)", "Collecting computer information… (a few seconds)"));
             ThreadPool.QueueUserWorkItem(delegate
             {
                 List<PcRow> p = null, s = null;

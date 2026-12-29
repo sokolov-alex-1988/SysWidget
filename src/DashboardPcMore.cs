@@ -135,17 +135,39 @@ namespace SysWidget
             return _dxUsb;
         }
 
+        /// <summary>Единая надпись по центру на время ручного/первого обновления списка или страницы.</summary>
+        static string DxRefreshingWord() { return Lang.S("Обновление…", "Refreshing…"); }
+
+        /// <summary>
+        /// Список текущего раздела «Диагностики» сейчас перечитывается: его скрываем, по центру — «Обновление…».
+        /// «Занято на диске» не входит — там своя строка прогресса сканирования.
+        /// </summary>
+        bool DxListRefreshing()
+        {
+            if (_dxMode == DxMode.DiskHealth) return _dxHealthBusy;
+            if (_dxMode == DxMode.Usb) return _dxUsbBusy;
+            if (_dxMode == DxMode.Updates) return Updates.Busy;
+            if (_dxMode == DxMode.Cleanup) return _dxCleanBusy && !_dxCleanRunning;
+            if (_dxMode == DxMode.Programs) return _dxProgStage == 0 && _dxProgBusy;
+            if (_dxMode == DxMode.Health) return _dxHealthRefreshing;
+            return false;
+        }
+
+        bool _dxCleanRunning;          // идёт очистка (а не пересчёт списка категорий)
+        bool _dxHealthRefreshing;      // ручное «Обновить» в «Состоянии ПК»: список скрыт, пока идут проверки
+        DispatcherTimer _dxHealthRefTimer;
+
         void DxMoreRefresh()
         {
-            if (_dxMode == DxMode.DiskHealth) { _dxHealth = null; DxHealthLoad(); }
+            if (_dxMode == DxMode.DiskHealth) { _dxHealth = null; DxHealthLoad(); DxFill(); }
             else if (_dxMode == DxMode.DiskUsage) { if (_dxDupView) _dxDupAfterScan = true; DxSpaceScan(); }
-            else if (_dxMode == DxMode.Usb) { _dxUsb = null; DxUsbLoad(); }
-            else if (_dxMode == DxMode.Updates) { DxUpdCheck(true); DxStatus(); }
-            else if (_dxMode == DxMode.Cleanup) { DxCleanScan(); DxStatus(); }
+            else if (_dxMode == DxMode.Usb) { _dxUsb = null; DxUsbLoad(); DxFill(); }
+            else if (_dxMode == DxMode.Updates) { DxUpdCheck(true); DxFill(); }
+            else if (_dxMode == DxMode.Cleanup) { DxCleanScan(); DxFill(); }
             else if (_dxMode == DxMode.Programs)
             {
                 if (_dxProgStage == 3) DxLeftLeave();       // «Обновить» на чек-листе = оставить остатки и обновить список
-                else if (_dxProgStage == 0) { _dxProg = null; DxProgLoad(); }
+                else if (_dxProgStage == 0) { _dxProg = null; DxProgLoad(); DxFill(); }      // список сразу скрывается, по центру — «Обновление…»
             }
             else if (_dxMode == DxMode.Health)
             {
@@ -160,6 +182,20 @@ namespace SysWidget
                     DiskHealth.Ensure(null);
                 }
                 catch (Exception ex) { ErrorLog.Write("health refresh", ex); }
+                // список скрыт и «Обновление…» по центру, пока хоть одна проверка идёт
+                _dxHealthRefreshing = true;
+                if (_dxHealthRefTimer != null) _dxHealthRefTimer.Stop();
+                _dxHealthRefTimer = new DispatcherTimer();
+                _dxHealthRefTimer.Interval = TimeSpan.FromMilliseconds(250);
+                _dxHealthRefTimer.Tick += delegate
+                {
+                    if (!_dxHealthRefreshing) { _dxHealthRefTimer.Stop(); return; }
+                    if (WinEvents.Busy || Autostart.Busy || Updates.Busy || DiskHealth.Busy) return;
+                    _dxHealthRefTimer.Stop();
+                    _dxHealthRefreshing = false;
+                    if (_dxMode == DxMode.Health) DxFill();
+                };
+                _dxHealthRefTimer.Start();
                 DxFill();
             }
         }
@@ -315,11 +351,13 @@ namespace SysWidget
                 msg += Lang.S("Удаляется только то, что Windows и программы создают заново; «Загрузки», пароли и куки не затрагиваются. Если отмечена корзина, она очищается безвозвратно.", "Only what Windows and apps recreate on their own is deleted; Downloads, passwords and cookies are untouched. If the Recycle Bin is included, it is emptied for good.");
             if (DarkDialog.Show(_win, msg, DxCaption, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             _dxCleanBusy = true;
+            _dxCleanRunning = true;
             _dxCleanNote = "";
             DxStatus();
             DxAsync(delegate { return DiskCleaner.Clean(); }, delegate(object o)
             {
                 _dxCleanBusy = false;
+                _dxCleanRunning = false;
                 var r = o as DiskCleaner.Result;
                 _dxCleanScanned = false;                                // размеры устарели: после очистки пересчитаем
                 _dxCleanNote = r == null
@@ -704,6 +742,7 @@ namespace SysWidget
             string s = "";
             string hint = "";
             bool busy = _dxMode == DxMode.DiskHealth ? _dxHealthBusy : _dxMode == DxMode.DiskUsage ? (DiskMap.Busy || (_dxDupView && DupFinder.Busy)) : _dxMode == DxMode.Updates ? (Updates.Busy || Updates.Installing) : _dxMode == DxMode.Cleanup ? _dxCleanBusy : _dxMode == DxMode.Box ? false : _dxMode == DxMode.Programs ? (_dxProgBusy || _dxProgStage == 1 || _dxProgStage == 2 || _dxProgStage == 4) : _dxMode == DxMode.Health ? false : _dxUsbBusy;
+            bool listRefreshing = DxListRefreshing();
             if (_dxMode == DxMode.DiskHealth)
             {
                 // счётчики проверок — в таблице; строка состояния не дублирует их
@@ -800,14 +839,17 @@ namespace SysWidget
                 // количество записей и устройств — в таблице; строка состояния не дублирует
                 hint = Lang.S("История — из реестра Windows", "History comes from the Windows registry");
             }
-            if (busy && _dxMode != DxMode.DiskUsage && _dxMode != DxMode.Programs && _dxMode != DxMode.Updates) s += _dxMode == DxMode.Cleanup ? Lang.S("     работаю…", "     working…") : Lang.S("     читаю… (несколько секунд)", "     reading… (a few seconds)");
+            // при обновлении списка старое состояние в нижней строке не показываем — всё по центру («Обновление…»)
+            if (listRefreshing) s = "";
+            if (busy && !listRefreshing && _dxMode != DxMode.DiskUsage && _dxMode != DxMode.Programs && _dxMode != DxMode.Updates) s += _dxMode == DxMode.Cleanup ? Lang.S("     работаю…", "     working…") : Lang.S("     читаю… (несколько секунд)", "     reading… (a few seconds)");
             SetText(_dxStatus, s.Trim());
             SetText(_dxHint, hint);
 
-            if (view == 0 && (!busy || (_dxMode == DxMode.Programs && _dxProgStage != 0 && _dxProgStage != 3)))
+            if (view == 0 && (!busy || listRefreshing || (_dxMode == DxMode.Programs && _dxProgStage != 0 && _dxProgStage != 3)))
             {
                 string m;
-                if (all > 0) m = Lang.S("Ничего не найдено — измените фильтр.", "Nothing found — change the filter.");
+                if (listRefreshing) m = DxRefreshingWord();
+                else if (all > 0) m = Lang.S("Ничего не найдено — измените фильтр.", "Nothing found — change the filter.");
                 else if (_dxMode == DxMode.Box) m = BlackBox.Running
                     ? Lang.S("Идёт запись. Через несколько секунд здесь появится отчёт.", "Recording. The report will appear here in a few seconds.")
                     : Lang.S("Нажмите «Записать 60 с» в момент, когда ПК тормозит: через минуту здесь будет отчёт — что мешало (процессор, память, диск, сеть) и какие программы виноваты.", "Press “Record 60 s” when the PC is slow: in a minute the report appears here — what got in the way (CPU, memory, disk, network) and which programs are to blame.");
