@@ -18,6 +18,9 @@ namespace SysWidget
         {
             var res = new List<LeftoverItem>();
             if (snap == null) return res;
+            // компонент общей установки Office Click-to-Run: папка (Program Files\Microsoft Office), службы и ключи
+            // общие с Word/Excel — «остатки» удалять нельзя, иначе снесём соседние продукты Office
+            if (InstalledApps.IsClickToRun(r)) return res;
             var found = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             // 1. папка установки

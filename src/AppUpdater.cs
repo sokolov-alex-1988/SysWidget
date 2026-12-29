@@ -330,6 +330,18 @@ namespace SysWidget
             sb.AppendLine("$Portable = " + (portable ? 1 : 0));
             sb.AppendLine("$Sha = " + Q(sha));
             sb.AppendLine("$LogPath = " + Q(logPath ?? ""));
+            // окно установки: отключаем QuickEdit у консоли — клик мышью по окну больше не ставит скрипт на паузу
+            // (раньше окно «замирало» на «Создаю ярлык…», хотя ярлык уже создан: пауза срабатывала на следующем Write-Host)
+            sb.AppendLine("try {");
+            sb.AppendLine("  Add-Type -Namespace SysWidgetInst -Name Con -MemberDefinition @\"");
+            sb.AppendLine("[DllImport(\"kernel32.dll\", SetLastError=true)] public static extern IntPtr GetStdHandle(int n);");
+            sb.AppendLine("[DllImport(\"kernel32.dll\", SetLastError=true)] public static extern bool GetConsoleMode(IntPtr h, out uint m);");
+            sb.AppendLine("[DllImport(\"kernel32.dll\", SetLastError=true)] public static extern bool SetConsoleMode(IntPtr h, uint m);");
+            sb.AppendLine("\"@");
+            sb.AppendLine("  $hIn = [SysWidgetInst.Con]::GetStdHandle(-10)");
+            sb.AppendLine("  $cm = [uint32]0");
+            sb.AppendLine("  if ([SysWidgetInst.Con]::GetConsoleMode($hIn, [ref]$cm)) { [void][SysWidgetInst.Con]::SetConsoleMode($hIn, [uint32](($cm -band (-bnot 0x40)) -bor 0x80)) }");
+            sb.AppendLine("} catch { }");
             sb.AppendLine("try {");
             sb.AppendLine("  Write-Host ''");
             sb.AppendLine("  Write-Host " + Q(Lang.S("SysWidget — установка обновления", "SysWidget — installing update")) + " -ForegroundColor Cyan");

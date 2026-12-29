@@ -260,8 +260,8 @@ namespace SysWidget
         void OptUpdateStatus()
         {
             if (_optStatus == null) return;
-            if (_optBusy) { SetText(_optStatus, Lang.S("Выполняю…", "Working…")); return; }
-            if (_optScanning) { SetText(_optStatus, Lang.S("Сканирую ПК…", "Scanning the PC…")); return; }
+            // ход сканирования/действия показывает общая плашка по центру (DashboardBusy), в строке не дублируем
+            if (_optBusy || _optScanning) { SetText(_optStatus, ""); return; }
             OptSnapshot snap = _optSnap;
             if (snap == null)
             {

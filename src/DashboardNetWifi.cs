@@ -348,7 +348,7 @@ namespace SysWidget
             string s = Lang.S("Заблокировано программ: ", "Blocked programs: ") + _nbkRows.Count;
             if (_nbk != null && _nbk.ViewCount != _nbk.AllCount) s += Lang.S("  (показано ", "  (shown ") + _nbk.ViewCount + ")";
             if (_nbkWarn.Length > 0) s += "     " + Lang.S("внимание: ", "warning: ") + _nbkWarn;
-            if (_nbkBusy) s += "     " + Lang.S("читаю…", "reading…");
+            // ход чтения правил показывает общая плашка по центру «Обновление…», в строке не дублируем
             return s;
         }
 

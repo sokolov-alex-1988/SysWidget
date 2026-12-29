@@ -46,6 +46,7 @@ namespace SysWidget
         public static bool ShowSsid = false;     // имя Wi-Fi в подсказке сети: запрашивает местоположение, поэтому выключено
         public static int TrafficLimitGB = 0;    // лимит трафика за месяц, ГБ; 0 — без предупреждений
         public static int SearchEngine = 0;      // поиск ошибок в интернете: 0 — Яндекс, 1 — Google, 2 — Bing, 3 — DuckDuckGo
+        public static bool AssistantNetAsk = true;   // «Помощник»: спрашивать перед проверкой версий в интернете (если false — проверять без вопроса)
 
         /// <summary>Снимок настроек, которые действуют только после перезапуска.</summary>
         public static string RestartSignature()
@@ -104,6 +105,7 @@ namespace SysWidget
             ShowSsid = Bool(t, "ShowSsid", ShowSsid);
             TrafficLimitGB = Int(t, "TrafficLimitGB", TrafficLimitGB);
             SearchEngine = Int(t, "SearchEngine", SearchEngine);
+            AssistantNetAsk = Bool(t, "AssistantNetAsk", AssistantNetAsk);
         }
 
         static void Clamp()
@@ -126,10 +128,10 @@ namespace SysWidget
             return string.Format(Inv,
                 "{{\"Density\":{0},\"FontScale\":{1:0.00}," +
                 "\"Opacity\":{2:0.00},\"FadeIdle\":{3},\"HideLabels\":{4},\"ColorByLoad\":{5}," +
-                "\"WarnAt\":{6},\"CritAt\":{7},\"ShowSsid\":{8},\"TrafficLimitGB\":{9},\"ShowDashBtn\":{10},\"TermScan\":{11},\"TermGlow\":{12},\"ThemeChoice\":{13},\"UpdateMs\":{14},\"SearchEngine\":{15},\"AccentChoice\":{16}}}",
+                "\"WarnAt\":{6},\"CritAt\":{7},\"ShowSsid\":{8},\"TrafficLimitGB\":{9},\"ShowDashBtn\":{10},\"TermScan\":{11},\"TermGlow\":{12},\"ThemeChoice\":{13},\"UpdateMs\":{14},\"SearchEngine\":{15},\"AccentChoice\":{16},\"AssistantNetAsk\":{17}}}",
                 Density, FontScale,
                 Opacity, B(FadeIdle), B(HideLabels), B(ColorByLoad),
-                WarnAt, CritAt, B(ShowSsid), TrafficLimitGB, B(ShowDashBtn), B(TermScan), B(TermGlow), ThemeChoice, UpdateMs, SearchEngine, AccentChoice);
+                WarnAt, CritAt, B(ShowSsid), TrafficLimitGB, B(ShowDashBtn), B(TermScan), B(TermGlow), ThemeChoice, UpdateMs, SearchEngine, AccentChoice, B(AssistantNetAsk));
         }
 
         public static void Save()

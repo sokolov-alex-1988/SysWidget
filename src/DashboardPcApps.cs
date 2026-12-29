@@ -230,6 +230,11 @@ namespace SysWidget
                             _dxProgStage = 0; _dxLeftBusy = false; _dxLeftScope = "";
                             _dxLeftNote = Lang.S("удаление «", "uninstalling “") + target.Name + Lang.S("» отменено или не завершено", "” was cancelled or not completed");
                             DxMark(); _dxProg = null; DxProgLoad();
+                            if (InstalledApps.IsClickToRun(target))
+                                DarkDialog.Show(win, Lang.S("Office не завершил удаление компонента «", "Office did not finish removing “") + target.Name
+                                    + Lang.S("».\n\nЗакройте все программы Office (Word, Excel, Outlook, Project, Visio) и повторите. Если удаление снова не идёт — удалите компонент вручную: Параметры → Приложения → Установленные приложения (или Панель управления → Программы и компоненты).",
+                                        "”.\n\nClose all Office apps (Word, Excel, Outlook, Project, Visio) and try again. If it still does not proceed, remove the component manually: Settings → Apps → Installed apps (or Control Panel → Programs and Features)."),
+                                    Lang.S("Удаление программы", "Uninstalling a program"), MessageBoxButton.OK, MessageBoxImage.Warning);
                         }));
                         return;
                     }
@@ -370,7 +375,7 @@ namespace SysWidget
             }
 
             string summary = Lang.S("Удалено программ: ", "Programs removed: ") + removed.Count + Lang.S(" из ", " of ") + total + ".";
-            if (kept.Count > 0) summary += "\n" + Lang.S("Отменено (деинсталлятор закрыт без удаления): ", "Cancelled (uninstaller closed without removing): ") + string.Join(", ", kept.ToArray());
+            if (kept.Count > 0) summary += "\n" + Lang.S("Не завершено (деинсталлятор закрыт или не закончил удаление): ", "Not completed (uninstaller closed or did not finish removing): ") + string.Join(", ", kept.ToArray());
             if (failed.Count > 0) summary += "\n" + Lang.S("Не удалось: ", "Failed: ") + string.Join("; ", failed.ToArray());
 
             if (combined.Count > 0)

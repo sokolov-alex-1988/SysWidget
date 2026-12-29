@@ -32,6 +32,7 @@ namespace SysWidget
 
         GridColumn[] DxColumns2(int mode)
         {
+            if (mode == DxMode.Assistant) return DxAsstColumns();
             if (mode == DxMode.Programs) return _dxProgStage == 3 ? DxLeftColumns() : DxProgColumns();
             if (mode == DxMode.Health)
                 return new GridColumn[]
@@ -87,12 +88,15 @@ namespace SysWidget
             if (mode == DxMode.Updates)
                 return new GridColumn[]
                 {
-                    new GridColumn { Title = Lang.S("Что", "What"), Width = 190, Min = 60, Text = delegate(object o) { return ((PcRow)o).Kind; },
+                    new GridColumn { Title = Lang.S("Обновить", "Update"), Width = 86, Min = 60,
+                        Check = delegate(object o) { return ((PcRow)o).Checked; },
+                        HasCheck = delegate(object o) { return DxUpdIsUpdatable((PcRow)o); } },
+                    new GridColumn { Title = Lang.S("Что", "What"), Width = 160, Min = 60, Text = delegate(object o) { return ((PcRow)o).Kind; },
                         Color = delegate(object o) { int s = ((PcRow)o).Severity; return s == 2 ? Theme.WarnColor : s == 1 ? Theme.BattMidColor : Theme.TextLabel; } },
-                    new GridColumn { Title = Lang.S("Название", "Name"), Width = 400, Min = 100, Text = delegate(object o) { return ((PcRow)o).Name; }, Color = delegate(object o) { return Theme.TextHi; } },
-                    new GridColumn { Title = Lang.S("Сейчас", "Installed"), Width = 130, Min = 50, Text = delegate(object o) { return ((PcRow)o).Ver; } },
-                    new GridColumn { Title = Lang.S("Доступно", "Available"), Width = 160, Min = 50, Text = delegate(object o) { return ((PcRow)o).Code; } },
-                    new GridColumn { Title = Lang.S("Размер", "Size"), Width = 110, Min = 50, Right = true, Flex = true,
+                    new GridColumn { Title = Lang.S("Название", "Name"), Width = 340, Min = 100, Text = delegate(object o) { return ((PcRow)o).Name; }, Color = delegate(object o) { return Theme.TextHi; } },
+                    new GridColumn { Title = Lang.S("Сейчас", "Installed"), Width = 110, Min = 50, Text = delegate(object o) { return ((PcRow)o).Ver; } },
+                    new GridColumn { Title = Lang.S("Доступно", "Available"), Width = 140, Min = 50, Text = delegate(object o) { return ((PcRow)o).Code; } },
+                    new GridColumn { Title = Lang.S("Размер", "Size"), Width = 90, Min = 50, Right = true, Flex = true,
                         Text = delegate(object o) { double ms = ((PcRow)o).Ms; return ms > 0 ? DiskMap.Fmt((long)ms) : "—"; },
                         Compare = delegate(object a, object b) { return ((PcRow)a).Ms.CompareTo(((PcRow)b).Ms); } }
                 };
@@ -113,6 +117,7 @@ namespace SysWidget
         /// <summary>Строки режима; null — данных ещё нет (запущено чтение).</summary>
         List<PcRow> DxItems2(int mode)
         {
+            if (mode == DxMode.Assistant) return DxAsstItems();
             if (mode == DxMode.Health) return DxHealthRows();
             if (mode == DxMode.DiskHealth) { if (_dxHealth == null) DxHealthLoad(); return _dxHealth; }
             if (mode == DxMode.DiskUsage)
@@ -135,12 +140,9 @@ namespace SysWidget
             return _dxUsb;
         }
 
-        /// <summary>Единая надпись по центру на время ручного/первого обновления списка или страницы.</summary>
-        static string DxRefreshingWord() { return Lang.S("Обновление…", "Refreshing…"); }
-
         /// <summary>
-        /// Список текущего раздела «Диагностики» сейчас перечитывается: его скрываем, по центру — «Обновление…».
-        /// «Занято на диске» не входит — там своя строка прогресса сканирования.
+        /// Список текущего раздела «Диагностики» сейчас перечитывается: строки не показываем, по центру — плашка
+        /// «Обновление…» (DashboardBusy). «Занято на диске» не входит — там плашка показывает ход сканирования.
         /// </summary>
         bool DxListRefreshing()
         {
@@ -150,6 +152,7 @@ namespace SysWidget
             if (_dxMode == DxMode.Cleanup) return _dxCleanBusy && !_dxCleanRunning;
             if (_dxMode == DxMode.Programs) return _dxProgStage == 0 && _dxProgBusy;
             if (_dxMode == DxMode.Health) return _dxHealthRefreshing;
+            if (_dxMode == DxMode.Assistant) return _asstBusy || (_asstOnline && Updates.Busy) || Updates.Installing;
             return false;
         }
 
@@ -159,10 +162,11 @@ namespace SysWidget
 
         void DxMoreRefresh()
         {
-            if (_dxMode == DxMode.DiskHealth) { _dxHealth = null; DxHealthLoad(); DxFill(); }
+            if (_dxMode == DxMode.Assistant) { AsstRefresh(); DxFill(); }
+            else if (_dxMode == DxMode.DiskHealth) { _dxHealth = null; DxHealthLoad(); DxFill(); }
             else if (_dxMode == DxMode.DiskUsage) { if (_dxDupView) _dxDupAfterScan = true; DxSpaceScan(); }
             else if (_dxMode == DxMode.Usb) { _dxUsb = null; DxUsbLoad(); DxFill(); }
-            else if (_dxMode == DxMode.Updates) { DxUpdCheck(true); DxFill(); }
+            else if (_dxMode == DxMode.Updates) { DxUpdRunSelected(); }
             else if (_dxMode == DxMode.Cleanup) { DxCleanScan(); DxFill(); }
             else if (_dxMode == DxMode.Programs)
             {
@@ -295,6 +299,7 @@ namespace SysWidget
             if (r == null) return;
             if (_dxMode == DxMode.Programs && _dxProgStage == 3) { DxLeftCheck(r); return; }
             if (_dxMode == DxMode.Programs && _dxProgStage == 0) { DxProgCheck(r); return; }
+            if (_dxMode == DxMode.Updates) { DxUpdToggle(r); return; }
             if (_dxMode != DxMode.Cleanup) return;
             if (r.Path == "deep") { DxDeepToggle(r); return; }
             if (r.Count < 0 || r.Count >= DiskCleaner.Categories.Length) return;
@@ -383,13 +388,14 @@ namespace SysWidget
             r.Log = tag; r.Kind = kind; r.Name = name; r.Ver = ver; r.Code = avail;
             r.Time = Updates.Checked;
             r.Severity = tag == "err" ? 2 : tag == "win" ? 1 : 0;
+            r.Checked = tag == "win" || tag == "drv" || tag == "app";     // по умолчанию отмечено всё, что можно обновить
             return r;
         }
 
         /// <summary>Строки режима из последней проверки; null — проверки ещё не было (запускается сейчас).</summary>
         List<PcRow> DxUpdRows()
         {
-            if (Updates.Checked == DateTime.MinValue) { DxUpdCheck(false); return null; }
+            if (Updates.Checked == DateTime.MinValue || (DateTime.Now - Updates.Checked).TotalMinutes > 5) { DxUpdCheck(true); return null; }
             var l = new List<PcRow>();
             for (int i = 0; i < Updates.WinTitles.Count; i++)
                 l.Add(DxUpdRow("win", "Windows", Updates.WinTitles[i], "", "", i < Updates.WinSizes.Count ? Updates.WinSizes[i] : 0));
@@ -424,6 +430,148 @@ namespace SysWidget
             _dxUpdTimer.Start();
         }
 
+        static bool DxUpdIsUpdatable(PcRow r)
+        {
+            return r != null && (r.Log == "win" || r.Log == "drv" || r.Log == "app");
+        }
+
+        void DxUpdToggle(PcRow r)
+        {
+            if (!DxUpdIsUpdatable(r)) return;
+            r.Checked = !r.Checked;
+            if (_dx != null) _dx.Refilter();
+            DxStatus();
+            DxDetails();
+        }
+
+        // очередь кнопки «Обновить»: обновления Windows одним пакетом, затем необязательные драйверы по очереди, затем окно winget
+        readonly List<string> _updWinQ = new List<string>(), _updDrvQ = new List<string>(), _updAppQ = new List<string>();
+        int _updDone, _updFail;
+        bool _updReboot;
+        readonly List<string> _updLog = new List<string>();
+
+        /// <summary>Кнопка «Обновить» в «Обновлениях»: установить отмеченное галочками (или перепроверить, если обновлять нечего).</summary>
+        void DxUpdRunSelected()
+        {
+            if (Updates.Busy || Updates.Installing)
+            {
+                DarkDialog.Show(_win, Lang.S("Подождите: сейчас идёт проверка или установка обновлений.", "Please wait: updates are being checked or installed right now."), DxCaption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var win = new List<string>();
+            var drv = new List<string>();
+            var appIds = new List<string>();
+            int updatable = 0;
+            if (_dx != null)
+                foreach (object o in _dx.Items)
+                {
+                    PcRow r = (PcRow)o;
+                    if (!DxUpdIsUpdatable(r)) continue;
+                    updatable++;
+                    if (!r.Checked) continue;
+                    if (r.Log == "win") win.Add(r.Name);
+                    else if (r.Log == "drv") drv.Add(r.Name);
+                    else if (r.Log == "app" && r.Path.Length > 0) appIds.Add(r.Path);
+                }
+            if (updatable == 0)
+            {
+                // обновлять нечего: «Обновить» ещё раз проверяет, не появилось ли новое
+                DxUpdCheck(true);
+                DxFill();
+                return;
+            }
+            if (win.Count + drv.Count + appIds.Count == 0)
+            {
+                DarkDialog.Show(_win, Lang.S("Ничего не отмечено. Поставьте галочки в столбце «Обновить» у того, что нужно обновить (двойной щелчок по строке — то же).", "Nothing is selected. Tick the items to update in the “Update” column (a double-click on a row does the same)."), DxCaption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            long size = 0;
+            for (int i = 0; i < Updates.WinTitles.Count; i++) if (win.Contains(Updates.WinTitles[i]) && i < Updates.WinSizes.Count) size += Updates.WinSizes[i];
+            for (int i = 0; i < Updates.WinDrivers.Count; i++) if (drv.Contains(Updates.WinDrivers[i]) && i < Updates.WinDriverSizes.Count) size += Updates.WinDriverSizes[i];
+            string msg = Lang.S("Обновить отмеченное?\n\n", "Update the selected items?\n\n");
+            if (win.Count > 0) msg += "• " + Lang.S("обновления Windows: ", "Windows updates: ") + win.Count + (size > 0 ? Lang.S(", около ", ", about ") + DiskMap.Fmt(size) : "") + "\n";
+            if (drv.Count > 0) msg += "• " + Lang.S("драйверы (необязательные): ", "optional drivers: ") + drv.Count + "\n";
+            if (appIds.Count > 0) msg += "• " + Lang.S("программы (winget в видимом окне): ", "apps (winget in a visible window): ") + appIds.Count + "\n";
+            msg += "\n" + Lang.S("Обновления Windows и драйверы скачаются и установятся тихо; после может понадобиться перезагрузка (компьютер сам не перезагрузится). Программы откроются окном winget после этого. Не выключайте компьютер до конца.",
+                "Windows updates and drivers are downloaded and installed quietly; a restart may be needed afterwards (the PC will not restart by itself). Apps open in a winget window after that. Do not turn the computer off until it is done.");
+            if (DarkDialog.Show(_win, msg, DxCaption, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            _updWinQ.Clear(); _updWinQ.AddRange(win);
+            _updDrvQ.Clear(); _updDrvQ.AddRange(drv);
+            _updAppQ.Clear(); _updAppQ.AddRange(appIds);
+            _updDone = 0; _updFail = 0; _updReboot = false; _updLog.Clear();
+            ActionLog.Add(0, Lang.S("Диагностика: обновление отмеченного — Windows: ", "Diagnostics: updating selected — Windows: ") + win.Count + Lang.S(", драйверы: ", ", drivers: ") + drv.Count + Lang.S(", программы: ", ", apps: ") + appIds.Count);
+            DxUpdNext();
+            DxFill();
+        }
+
+        void DxUpdNext()
+        {
+            if (_updWinQ.Count > 0)
+            {
+                var titles = new List<string>(_updWinQ);
+                _updWinQ.Clear();
+                Window owner = _win;
+                Updates.InstallWindowsSelected(titles, delegate(Updates.InstallResult r)
+                {
+                    _updDone += r.Installed; _updFail += r.Failed; _updReboot = _updReboot || r.RebootRequired;
+                    if (r.Error.Length > 0) _updLog.Add(r.Error);
+                    foreach (string ln in r.Lines) if (_updLog.Count < 10) _updLog.Add(ln);
+                    if (owner == null) return;
+                    owner.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        if (_win == null) return;
+                        AsstWaitCheck(delegate { DxUpdNext(); });
+                    }));
+                });
+                return;
+            }
+            if (_updDrvQ.Count > 0)
+            {
+                string title = _updDrvQ[0];
+                _updDrvQ.RemoveAt(0);
+                Window owner = _win;
+                Updates.InstallDriver(title, delegate(Updates.InstallResult r)
+                {
+                    _updDone += r.Installed; _updFail += r.Failed; _updReboot = _updReboot || r.RebootRequired;
+                    if (r.Error.Length > 0) _updLog.Add(title + ": " + r.Error);
+                    foreach (string ln in r.Lines) if (_updLog.Count < 10) _updLog.Add(ln);
+                    if (owner == null) return;
+                    owner.Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        if (_win == null) return;
+                        AsstWaitCheck(delegate { DxUpdNext(); });
+                    }));
+                });
+                return;
+            }
+            bool didWua = _updDone > 0 || _updFail > 0 || _updLog.Count > 0 || _updReboot;
+            bool hasApps = _updAppQ.Count > 0;
+            if (!didWua && hasApps)
+            {
+                var ids = new List<string>(_updAppQ); _updAppQ.Clear();
+                Updates.UpgradeApps(ids);
+                AsstWatchWinget();
+                return;
+            }
+            string msg = Lang.S("Установлено: ", "Installed: ") + _updDone + (_updFail > 0 ? Lang.S(", с ошибкой: ", ", failed: ") + _updFail : "") + ".";
+            if (_updReboot) msg += "\n\n" + Lang.S("Для завершения нужна перезагрузка Windows.", "Windows needs a restart to finish.");
+            for (int i = 0; i < _updLog.Count && i < 8; i++) msg += (i == 0 ? "\n\n" : "\n") + _updLog[i];
+            Window w = _win;
+            if (w == null) return;
+            w.Dispatcher.BeginInvoke(new Action(delegate
+            {
+                if (_win == null) return;
+                DarkDialog.Show(_win, msg, DxCaption, MessageBoxButton.OK, _updFail > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+                if (hasApps)
+                {
+                    var ids = new List<string>(_updAppQ); _updAppQ.Clear();
+                    Updates.UpgradeApps(ids);
+                    AsstWatchWinget();
+                }
+                if (_dxMode == DxMode.Updates) { DxUpdCheck(false); DxFill(); }
+            }));
+        }
+
         void DxUpdApp()
         {
             PcRow r = DxSelected();
@@ -444,8 +592,7 @@ namespace SysWidget
         void DxUpdRowActivate()
         {
             PcRow r = DxSelected();
-            if (r != null && r.Log == "drv") { DxUpdInstallDriver(); return; }
-            DxUpdApp();
+            if (r != null) DxUpdToggle(r);
         }
 
         /// <summary>Установить выбранный необязательный драйвер из Центра обновления Windows (с подтверждением, без автоперезагрузки).</summary>
@@ -741,7 +888,7 @@ namespace SysWidget
         {
             string s = "";
             string hint = "";
-            bool busy = _dxMode == DxMode.DiskHealth ? _dxHealthBusy : _dxMode == DxMode.DiskUsage ? (DiskMap.Busy || (_dxDupView && DupFinder.Busy)) : _dxMode == DxMode.Updates ? (Updates.Busy || Updates.Installing) : _dxMode == DxMode.Cleanup ? _dxCleanBusy : _dxMode == DxMode.Box ? false : _dxMode == DxMode.Programs ? (_dxProgBusy || _dxProgStage == 1 || _dxProgStage == 2 || _dxProgStage == 4) : _dxMode == DxMode.Health ? false : _dxUsbBusy;
+            bool busy = _dxMode == DxMode.DiskHealth ? _dxHealthBusy : _dxMode == DxMode.DiskUsage ? (DiskMap.Busy || (_dxDupView && DupFinder.Busy)) : _dxMode == DxMode.Updates ? (Updates.Busy || Updates.Installing) : _dxMode == DxMode.Cleanup ? _dxCleanBusy : _dxMode == DxMode.Box ? false : _dxMode == DxMode.Programs ? (_dxProgBusy || _dxProgStage == 1 || _dxProgStage == 2 || _dxProgStage == 4) : _dxMode == DxMode.Health ? false : _dxMode == DxMode.Assistant ? (_asstBusy || (_asstOnline && Updates.Busy) || Updates.Installing) : _dxUsbBusy;
             bool listRefreshing = DxListRefreshing();
             if (_dxMode == DxMode.DiskHealth)
             {
@@ -752,8 +899,8 @@ namespace SysWidget
             {
                 if (_dxDupView)
                 {
-                    if (DiskMap.Busy) s = Lang.S("Сканирую диск… просмотрено ", "Scanning the drive… ") + DiskMap.SeenFiles.ToString("N0", CultureInfo.InvariantCulture).Replace(',', ' ') + Lang.S(" файлов, затем начну искать дубликаты.", " files, then duplicates will be searched.");
-                    else if (DupFinder.Busy) s = Lang.S("Ищу дубликаты… проверено ", "Finding duplicates… checked ") + DupFinder.Done + Lang.S(" из ", " of ") + DupFinder.Total;
+                    // ход сканирования/поиска показывает плашка по центру (DashboardBusy), в строке его не дублируем
+                    if (DiskMap.Busy || DupFinder.Busy) s = "";
                     else if (DupFinder.Checked != DateTime.MinValue)
                         s = DupFinder.ExtraFiles == 0
                             ? Lang.S("Дубликатов не найдено", "No duplicates found")
@@ -766,8 +913,8 @@ namespace SysWidget
                 }
                 else
                 {
-                    if (DiskMap.Busy) s = Lang.S("Сканирую… просмотрено ", "Scanning… ") + DiskMap.SeenFiles.ToString("N0", CultureInfo.InvariantCulture).Replace(',', ' ') + Lang.S(" файлов, ", " files, ") + DiskMap.Fmt(DiskMap.SeenBytes) + Lang.S(". Обычно 1–3 минуты.", ". Usually 1–3 minutes.");
-                    else if (DiskMap.Root != null) s = Lang.S("Диск ", "Drive ") + DiskMap.Drive + Lang.S(": занято ", ": used ") + DiskMap.Fmt(DiskMap.DriveUsed) + Lang.S(" из ", " of ") + DiskMap.Fmt(DiskMap.DriveTotal) + Lang.S("; просмотр занял ", "; the scan took ") + DiskMap.Seconds.ToString("0") + Lang.S(" с", " s") + (DiskMap.Denied > 0 ? Lang.S("; папок без доступа: ", "; folders without access: ") + DiskMap.Denied : "");
+                    // ход сканирования показывает плашка по центру, в строке его не дублируем
+                    if (!DiskMap.Busy && DiskMap.Root != null) s = Lang.S("Диск ", "Drive ") + DiskMap.Drive + Lang.S(": занято ", ": used ") + DiskMap.Fmt(DiskMap.DriveUsed) + Lang.S(" из ", " of ") + DiskMap.Fmt(DiskMap.DriveTotal) + Lang.S("; просмотр занял ", "; the scan took ") + DiskMap.Seconds.ToString("0") + Lang.S(" с", " s") + (DiskMap.Denied > 0 ? Lang.S("; папок без доступа: ", "; folders without access: ") + DiskMap.Denied : "");
                     hint = Lang.S("Ничего не удаляется; «Найти дубликаты» ищет одинаковые файлы от 1 МБ среди просмотренных", "Nothing is deleted; “Find duplicates” looks for identical files of 1 MB or more among the scanned ones");
                 }
             }
@@ -815,18 +962,30 @@ namespace SysWidget
             }
             else if (_dxMode == DxMode.Updates)
             {
-                // число обновлений видно в таблице; здесь — только размер загрузки и время проверки
-                long total = 0;
-                foreach (long x in Updates.WinSizes) total += x;
-                foreach (long x in Updates.WinDriverSizes) total += x;
-                if (total > 0) s = Lang.S("к загрузке: ", "to download: ") + DiskMap.Fmt(total);
+                // сколько отмечено и сколько займёт загрузка; число строк видно в таблице
+                int selN = 0, selW = 0, selD = 0, selA = 0; long total = 0;
+                if (_dx != null)
+                    foreach (object o in _dx.Items)
+                    {
+                        PcRow r = (PcRow)o;
+                        if (!r.Checked || !DxUpdIsUpdatable(r)) continue;
+                        selN++;
+                        if (r.Log == "win") { selW++; total += (long)r.Ms; }
+                        else if (r.Log == "drv") { selD++; total += (long)r.Ms; }
+                        else selA++;
+                    }
+                if (selN > 0)
+                    s = Lang.S("отмечено: ", "selected: ") + selN + " (Windows " + selW + ", " + Lang.S("драйверы ", "drivers ") + selD + ", " + Lang.S("программы ", "apps ") + selA + ")"
+                        + (total > 0 ? Lang.S(" · к загрузке: ", " · to download: ") + DiskMap.Fmt(total) : "");
+                else s = _dx != null && _dx.AllCount > 0 ? Lang.S("ничего не отмечено", "nothing selected") : "";
                 if (Updates.Checked != DateTime.MinValue) s += (s.Length > 0 ? "     " : "") + Lang.S("проверено в ", "checked at ") + Updates.Checked.ToString("HH:mm");
                 if (_dxDesc != null)
                 {
                     _dxDesc.Text = Lang.S(DxDescRu[12], DxDescEn[12]);
                     _dxDesc.Foreground = Theme.B(cMid);
                 }
-                hint = Lang.S("Windows — кнопкой «Установить Windows» или в Центре обновления; драйвер — «Установить драйвер» (или в Центре обновления); программы — через winget в видимом окне", "Windows — with “Install Windows” or in Windows Update; a driver — with “Install driver” (or in Windows Update); apps — through winget in a visible window");
+                hint = Lang.S("Галочки в столбце «Обновить» — что обновлять (двойной щелчок по строке — то же); «Обновить» установит отмеченное (Windows и драйверы тихо, программы — окном winget); «Центр обновления» откроет Windows Update",
+                    "Tick what to update in the “Update” column (a double-click on a row does the same); “Update” installs the selected items (Windows updates and drivers quietly, apps in a visible winget window); “Windows Update” opens Windows Update");
             }
             else if (_dxMode == DxMode.Health)
             {
@@ -834,36 +993,35 @@ namespace SysWidget
                 hint = Lang.S("Проверки идут в фоне; «Обновить» запускает их заново. Двойной щелчок по строке открывает раздел.",
                               "Checks run in the background; “Refresh” re-runs them. Double-click a row to open its section.");
             }
+            else if (_dxMode == DxMode.Assistant)
+            {
+                s = AsstSummary();
+                hint = Lang.S("Двойной щелчок по строке откроет нужный раздел. Проверка ничего не меняет; «Проверить версии в интернете…» уточнит обновления Windows, драйверы и программы (с предупреждением).",
+                              "Double-click a row to open its section. Nothing is changed; “Check versions online…” refines Windows updates, drivers and apps (with a warning).");
+            }
             else
             {
                 // количество записей и устройств — в таблице; строка состояния не дублирует
                 hint = Lang.S("История — из реестра Windows", "History comes from the Windows registry");
             }
-            // при обновлении списка старое состояние в нижней строке не показываем — всё по центру («Обновление…»)
+            // при обновлении списка нижняя строка пустая — единственная подсказка — плашка «Обновление…» по центру
             if (listRefreshing) s = "";
-            if (busy && !listRefreshing && _dxMode != DxMode.DiskUsage && _dxMode != DxMode.Programs && _dxMode != DxMode.Updates) s += _dxMode == DxMode.Cleanup ? Lang.S("     работаю…", "     working…") : Lang.S("     читаю… (несколько секунд)", "     reading… (a few seconds)");
             SetText(_dxStatus, s.Trim());
             SetText(_dxHint, hint);
 
-            if (view == 0 && (!busy || listRefreshing || (_dxMode == DxMode.Programs && _dxProgStage != 0 && _dxProgStage != 3)))
+            // пустые сообщения — только когда ничего не идёт; во время работы всё показывает плашка по центру
+            if (view == 0 && !busy)
             {
                 string m;
-                if (listRefreshing) m = DxRefreshingWord();
-                else if (all > 0) m = Lang.S("Ничего не найдено — измените фильтр.", "Nothing found — change the filter.");
+                if (all > 0) m = Lang.S("Ничего не найдено — измените фильтр.", "Nothing found — change the filter.");
                 else if (_dxMode == DxMode.Box) m = BlackBox.Running
                     ? Lang.S("Идёт запись. Через несколько секунд здесь появится отчёт.", "Recording. The report will appear here in a few seconds.")
                     : Lang.S("Нажмите «Записать 60 с» в момент, когда ПК тормозит: через минуту здесь будет отчёт — что мешало (процессор, память, диск, сеть) и какие программы виноваты.", "Press “Record 60 s” when the PC is slow: in a minute the report appears here — what got in the way (CPU, memory, disk, network) and which programs are to blame.");
                 else if (_dxMode == DxMode.Programs) m = _dxProgStage == 3
                     ? Lang.S("Остатков не найдено — программа удалена чисто. Нажмите «Оставить», чтобы вернуться к списку программ.", "No leftovers found — the program was removed cleanly. Press “Keep” to return to the program list.")
-                    : _dxProgStage == 0 ? Lang.S("Список программ пуст.", "The program list is empty.")
-                    : _dxProgStage == 1 ? _dxLeftNote
-                    : _dxLeftNote + "\n\n" + (_dxProgStage == 2
-                        ? Lang.S("⏳ Проверяю папки данных, реестр, ярлыки, службы и задачи — это занимает несколько секунд.", "⏳ Checking data folders, registry, shortcuts, services and tasks — this takes a few seconds.")
-                        : Lang.S("Идёт удаление — дождитесь завершения.", "Deleting — please wait until it finishes."));
+                    : Lang.S("Список программ пуст.", "The program list is empty.");
                 else if (_dxMode == DxMode.Updates) m = Lang.S("Доступных обновлений нет: Windows, драйверы и программы актуальны.", "No updates available: Windows, drivers and apps are up to date.");
-                else if (_dxMode == DxMode.DiskUsage && _dxDupView) m = DupFinder.Busy
-                    ? Lang.S("Ищу дубликаты…", "Finding duplicates…")
-                    : DupFinder.Checked != DateTime.MinValue
+                else if (_dxMode == DxMode.DiskUsage && _dxDupView) m = DupFinder.Checked != DateTime.MinValue
                     ? Lang.S("Дубликатов не найдено: одинаковых файлов от 1 МБ среди просмотренных нет.", "No duplicates found: there are no identical files of 1 MB or more among the scanned ones.")
                     : Lang.S("Нажмите «Найти дубликаты»: виджет сравнит файлы одинакового размера от 1 МБ по первым 64 КБ и SHA-1 и покажет лишние копии. Ничего не удаляется без подтверждения.", "Press “Find duplicates”: the widget compares files of the same size (1 MB or more) by their first 64 KB and SHA-1 and shows extra copies. Nothing is deleted without confirmation.");
                 else if (_dxMode == DxMode.DiskUsage) m = Lang.S("Нажмите «Сканировать диск»: системный диск обходится в фоне (1–3 минуты) и покажется, какие папки и файлы занимают больше всего места. Ничего не удаляется.", "Press “Scan drive”: the system drive is scanned in the background (1–3 minutes) and shows which folders and files take the most space. Nothing is deleted.");
@@ -877,6 +1035,7 @@ namespace SysWidget
         void DxDetailsMore(PcRow r)
         {
             if (_dxDetL == null) return;
+            if (_dxMode == DxMode.Assistant) AsstUpdateButton(r);
             if (r == null)
             {
                 string tip = _dxMode == DxMode.DiskHealth ? Lang.S("выберите проверку: справа — что это значит и что сделать", "select a check: on the right — what it means and what to do")
@@ -888,10 +1047,21 @@ namespace SysWidget
                         ? Lang.S("галочка в столбце «Удалить» включает или исключает позицию (двойной щелчок по строке — то же)", "the tick in the “Delete” column includes or excludes an item (a double-click on the row does the same)")
                         : Lang.S("выберите программу: справа сведения; «Удалить…» запускает её деинсталлятор и поиск остатков", "select a program: details on the right; “Uninstall…” starts its uninstaller and finds leftovers"))
                     : _dxMode == DxMode.Cleanup ? Lang.S("галочка в столбце «В очистку» включает или исключает категорию (двойной щелчок по строке — то же)", "the tick in the “Include” column includes or excludes a category (a double-click on the row does the same)")
-                    : _dxMode == DxMode.Updates ? Lang.S("выберите строку — справа что делать; программу — «Обновить программу», необязательный драйвер — «Установить драйвер»", "select a row — what to do on the right; an app with “Update app”, an optional driver with “Install driver”")
+                    : _dxMode == DxMode.Updates ? Lang.S("галочки в столбце «Обновить» — что обновлять (двойной щелчок по строке — то же); кнопка «Обновить» установит отмеченное", "tick what to update in the “Update” column (a double-click on the row does the same); the “Update” button installs the selected items")
                     : _dxMode == DxMode.Health ? Lang.S("выберите проверку: справа — что она показывает и что сделать; двойной щелчок — открыть раздел", "select a check: on the right — what it shows and what to do; double-click a row to open its section")
+                    : _dxMode == DxMode.Assistant ? Lang.S("выберите строку: справа — что сделать и почему; кнопка «Обновить выбранное» или двойной щелчок выполняют действие строки", "select a row: what to do and why on the right; “Update selected” or a double-click runs the row action")
                     : Lang.S("выберите устройство — справа идентификатор и подсказка", "select a device — ID and a hint on the right");
                 DetLine(_dxDetL, Lang.S("Сведения", "Details"), tip, cMid);
+                return;
+            }
+            if (_dxMode == DxMode.Assistant)
+            {
+                DetLine(_dxDetL, Lang.S("Что проверить", "Check"), r.Name, cHi);
+                DetLine(_dxDetL, Lang.S("Важность", "Priority"), r.Kind, AsstColor(r.Severity));
+                DetLine(_dxDetR, Lang.S("Сейчас", "Now"), r.Ver, cLabel);
+                DetLine(_dxDetR, Lang.S("Что сделать", "What to do"), r.Detail, cAccent);
+                if (r.Act.Length > 0) DetLine(_dxDetL, Lang.S("Действие кнопки", "Button action"), AsstActLabel(r.Act), cAccent);
+                if (r.Hint.Length > 0) DetLine(_dxDetL, Lang.S("Почему", "Why"), DxClip(r.Hint, 600), cMid);
                 return;
             }
             if (_dxMode == DxMode.Health)
@@ -960,10 +1130,12 @@ namespace SysWidget
                 if (r.Ver.Length > 0 || r.Code.Length > 0) DetLine(_dxDetL, Lang.S("Версия", "Version"), (r.Ver.Length > 0 ? r.Ver : "?") + " → " + (r.Code.Length > 0 ? r.Code : "?"), cLabel);
                 if (r.Ms > 0) DetLine(_dxDetL, Lang.S("Размер загрузки", "Download size"), DiskMap.Fmt((long)r.Ms), cLabel);
                 DetLine(_dxDetL, Lang.S("Проверено", "Checked"), DxTime(r.Time), cMid);
-                string todo = r.Log == "win" ? Lang.S("Нажмите «Установить Windows» или установите в Центре обновления Windows (кнопка «Центр обновления»).", "Press “Install Windows” or install it in Windows Update (the “Windows Update” button).")
-                    : r.Log == "drv" ? Lang.S("Нажмите «Установить драйвер» (или дважды щёлкните по строке) — или поставьте вручную в Центре обновления: «Дополнительные параметры → Необязательные обновления». Ставьте, только если есть проблема с устройством.", "Press “Install driver” (or double-click the row) — or install it manually in Windows Update: “Advanced options → Optional updates”. Install it only if the device has a problem.")
-                    : r.Log == "app" ? Lang.S("Нажмите «Обновить программу» или дважды щёлкните по строке: откроется окно winget.", "Press “Update app” or double-click the row: a winget window will open.")
-                    : Lang.S("Проверка не удалась. Нажмите «Обновить», чтобы повторить.", "The check failed. Press “Refresh” to try again.");
+                if (DxUpdIsUpdatable(r))
+                    DetLine(_dxDetL, Lang.S("Отмечено", "Selected"), r.Checked ? Lang.S("да — обновится по кнопке «Обновить»", "yes — updated by “Update”") : Lang.S("нет — поставьте галочку в столбце «Обновить»", "no — tick it in the “Update” column"), r.Checked ? cAccent : cMid);
+                string todo = r.Log == "win" ? Lang.S("Поставьте галочку в столбце «Обновить» и нажмите «Обновить» (двойной щелчок по строке — то же). Можно установить и в Центре обновления Windows.", "Tick it in the “Update” column and press “Update” (a double-click on the row does the same). You can also install it in Windows Update.")
+                    : r.Log == "drv" ? Lang.S("Поставьте галочку в столбце «Обновить» и нажмите «Обновить» — драйвер скачается и установится. Ставьте, только если есть проблема с устройством; можно и вручную в Центре обновления: «Дополнительные параметры → Необязательные обновления».", "Tick it in the “Update” column and press “Update” — the driver is downloaded and installed. Install it only if the device has a problem; it can also be installed manually in Windows Update: “Advanced options → Optional updates”.")
+                    : r.Log == "app" ? Lang.S("Поставьте галочку в столбце «Обновить» и нажмите «Обновить» — откроется окно winget и обновит отмеченные программы.", "Tick it in the “Update” column and press “Update” — a winget window will open and update the selected apps.")
+                    : Lang.S("Проверка не удалась. Снимите все галочки и нажмите «Обновить», чтобы проверить ещё раз.", "The check failed. Untick everything and press “Update” to check again.");
                 DetLine(_dxDetR, Lang.S("Что сделать", "What to do"), todo, cAccent);
                 return;
             }

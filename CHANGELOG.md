@@ -1,5 +1,81 @@
 # Changelog / История изменений
 
+## 2.0.25 — 2026-12-29
+
+**RU**
+- **История → Нагрузка**: заголовки средних значений сокращены — «ЦП ср.», «ОЗУ ср.», «ГП ср.», «Диск ср.», «Сеть ср.».
+- **Диагностика → Обновления**: кнопка «Копировать» убрана — в разделе остались «Обновить», «Центр обновления» и фильтр.
+
+**EN**
+- **History → Load**: average column titles shortened — “ЦП ср.”, “ОЗУ ср.”, “ГП ср.”, “Диск ср.”, “Сеть ср.” (CPU/RAM/GPU/Disk/Net avg).
+- **Diagnostics → Updates**: the “Copy” button is removed — the section now has only “Update”, “Windows Update” and the filter.
+
+## 2.0.24 — 2026-12-29
+
+**RU**
+- **«Диагностика → Обновления»: выбор галочками** — в таблице появился столбец «Обновить» (по умолчанию отмечены все доступные обновления Windows, необязательные драйверы и программы; двойной щелчок по строке тоже переключает галочку). Кнопки упрощены до «Обновить» и «Центр обновления»: «Обновить» устанавливает только отмеченное — обновления Windows одним пакетом (выбранные названия), необязательные драйверы по очереди и затем отмеченные программы в одном видимом окне winget; если ничего не отмечено или обновлять нечего — ещё раз проверяет список. Прежние кнопки «Обновить программу», «Обновить всё», «Установить Windows», «Установить драйвер» убраны. В строке состояния — сколько отмечено и объём загрузки; после установки список перепроверяется сам, при открытии устаревший список (старше 5 минут) обновляется автоматически.
+- **Остальное**: столбец-галочка умеет показываться только у части строк (у строк ошибок проверки галочки нет); обновление выбранных обновлений Windows ставит только отмеченные названия, не трогая снятые.
+
+**EN**
+- **Diagnostics → Updates: tick-based selection** — the table now has an “Update” column (all available Windows updates, optional drivers and apps are ticked by default; double-clicking a row toggles the tick as well). The buttons are simplified to “Update” and “Windows Update”: “Update” installs only the selected items — Windows updates as one batch (only the ticked titles), optional drivers one by one, then the selected apps in a single visible winget window; with nothing ticked (or nothing to update) it checks for updates again. The old “Update app”, “Update all”, “Install Windows”, “Install driver” buttons are gone. The status line shows the selection count and download size; the list re-checks itself after installation and refreshes automatically on opening when older than 5 minutes.
+- **Other**: the tick column can be shown for only some rows (check-error rows have no tick); installing selected Windows updates installs only the ticked titles and leaves unticked ones alone.
+
+## 2.0.23 — 2026-12-29
+
+**RU**
+- **Помощник: кнопка действия** — выбранная строка предлагает конкретное действие: «Установить обновления» (обновления Windows), «Установить драйвер» (необязательный драйвер Центра обновления), «Установить драйверы» (все оставшиеся необязательные), «Обновить программы» (winget в видимом окне; после закрытия отчёт обновляется сам), «Найти драйверы» (pnputil /scan-devices для устройств с ошибкой, при необходимости с запросом UAC); у остальных строк — «Открыть раздел». Двойной щелчок по строке делает то же. Установка — только после подтверждения, без автоперезагрузки; после установки отчёт пересобирается сам.
+- **Драйверы — только с реальным обновлением**: необязательные драйверы Центра обновления сверяются с устройствами по идентификатору оборудования (VEN/DEV, VID/PID); сторонние драйверы старше 5 лет и видеодрайвер старше 2 лет попадают в отчёт, только если для них есть обновление в Центре обновления, — с кнопкой «Установить драйвер». Советов «проверьте у производителя» без кнопки больше нет; если обновлений драйверов нет — одна строка «Драйверы из Центра обновления: обновлений нет». Устройства с ошибкой: есть драйвер в Центре обновления — «Установить драйвер», иначе — «Найти драйверы».
+- **Таблицы**: правый столбец не уходит за правый край окна. При автоширине (двойной щелчок по границе заголовка) или ручном расширении соседних столбцов эластичный последний столбец ужимается до своего минимума, его правая граница остаётся у края окна, лишняя горизонтальная прокрутка не появляется; правую границу последнего столбца нельзя утащить за окно. То же для таблицы процессов в «Мониторинге».
+
+**EN**
+- **Assistant: action button** — the selected row offers a concrete action: “Install updates” (Windows updates), “Install driver” (an optional Windows Update driver), “Install drivers” (all remaining optional ones), “Update apps” (winget in a visible window; the report refreshes itself once it closes), “Find drivers” (pnputil /scan-devices for devices with errors, may ask for UAC); other rows offer “Open section”. Double-clicking a row does the same. Installation happens only after confirmation, without an automatic restart; the report rebuilds itself afterwards.
+- **Drivers — only with a real update**: optional Windows Update drivers are matched to devices by hardware ID (VEN/DEV, VID/PID); third-party drivers older than 5 years and the video driver older than 2 years are listed only when Windows Update offers an update for them, with an “Install driver” button. There are no “check at the maker” advices without a button anymore; when no driver updates exist, a single row says “Drivers from Windows Update: no updates”. Devices with errors: if Windows Update has a driver — “Install driver”, otherwise — “Find drivers”.
+- **Tables**: the last column no longer goes beyond the window's right edge. When neighbouring columns are auto-fitted (double-click a header border) or widened manually, the flexible last column shrinks down to its minimum, its right border stays at the window edge and no extra horizontal scrollbar appears; the last column's right border cannot be dragged out of the window. Same for the process table in Monitoring.
+
+## 2.0.22 — 2026-12-29
+
+**RU**
+- **«Состояние ПК» объединено с «Помощником»**: отдельная вкладка «Состояние ПК» в «Диагностика → Проверки» убрана — все её 11 проверок (обновления, свободное место, диски, автозагрузка, ошибки за сутки, время работы, утечки памяти, ожидает перезагрузки, защита, температура, батарея) уже входят в отчёт «Помощника», а он добавляет обновления Windows, необязательные драйверы, программы winget, устройства с ошибкой, сторонние драйверы, видеодрайвер, защиту и приоритеты «что сделать». «Проверки» открываются на «Помощнике»; рядом остались «Паспорт ПК» и «Проверка безопасности». Сохранённая вкладка «Состояние ПК» и команда палитры (Ctrl+K) «Состояние ПК» открывают «Помощника».
+
+**EN**
+- **PC health merged into the Assistant**: the separate PC health tab in Diagnostics → Checks is gone — its 11 checks (updates, free space, disks, startup items, 24 h errors, uptime, memory leaks, restart pending, protection, temperature, battery) are already part of the Assistant report, which also adds Windows updates, optional drivers, winget apps, devices with errors, third-party and video drivers, protection details and “what to do” priorities. Checks now opens on the Assistant; PC passport and Security check remain next to it. A saved PC health tab or the “PC health” command palette entry opens the Assistant.
+
+## 2.0.21 — 2026-12-29
+
+**RU**
+- **Помощник в «Диагностика → Проверки → Помощник»**: сводный отчёт «что сделать», строки отсортированы по важности — «Сделать обязательно», «Желательно», «Требует проверки», «В порядке». В отчёте: обновления Windows, необязательные драйверы Центра обновления, программы (winget), устройства с ошибкой, сторонние драйверы старше 5 лет, драйвер видеокарты старше 2 лет, защита (брандмауэр и антивирус), свободное место, диски, автозагрузка, ошибки системы за сутки, утечки памяти, ожидает перезагрузки, температура, батарея и все проверки безопасности. Двойной щелчок по строке открывает нужный раздел. Локальная проверка не обращается в интернет и ничего не устанавливает.
+- **Предупреждение перед интернет-проверкой**: кнопка «Проверить версии в интернете…» перед запросом показывает диалог: какие сайты опрашиваются (Центр обновления Windows и winget, Microsoft) и какие данные передаются (версия Windows, названия и версии установленных программ и драйверов; логины, серийные номера, имена файлов и имя пользователя не передаются; как и на любом сайте, сервер видит IP-адрес). Кнопки «Проверить», «Только локально», «Отмена» и галочка «Запомнить выбор — больше не спрашивать»; вернуть предупреждение можно в «Настройки → Данные → Помощник: предупреждать перед интернетом». Ничего не устанавливается — только проверка.
+- **Актуальность драйверов**: точные обновления Windows, необязательных драйверов и программ сообщают Центр обновления и winget; публичные каталоги производителей драйверов не опрашиваются — устаревание сторонних драйверов Помощник оценивает по возрасту файла и подсказывает проверить у производителя.
+
+**EN**
+- **Assistant in Diagnostics → Checks → Assistant**: a “what to do” report sorted by priority — “Do now”, “Recommended”, “Needs a check”, “OK”. It covers Windows updates, optional drivers from Windows Update, apps (winget), devices with errors, third-party drivers older than 5 years, the video driver older than 2 years, protection (firewall and antivirus), free space, disks, startup items, 24 h system errors, memory leaks, restart pending, temperature, battery and all security checks. Double-click a row to open the matching section. The local check uses no internet and installs nothing.
+- **Warning before the online check**: the “Check versions online…” button shows a dialog first: which sites are queried (Windows Update and winget, Microsoft) and what is sent (the Windows version, names and versions of installed apps and drivers; logins, serial numbers, file names and the user name are not sent; as with any website, the server sees the IP address). Buttons “Check”, “Local only”, “Cancel” and the tick “Remember — do not ask again”; re-enable the warning in Settings → Data → “Assistant: warn before the internet”. Nothing is installed — check only.
+- **Driver freshness**: exact updates for Windows, optional drivers and apps come from Windows Update and winget; vendor driver catalogues are not queried — third-party driver staleness is estimated from the file age with a hint to check at the maker.
+
+## 2.0.20 — 2026-12-29
+
+**RU**
+- **Удаление компонентов Office 2021 (Project, Visio и др.)**: такие записи — части общей установки Office Click-to-Run. Их деинсталлятор `OfficeClickToRun.exe` запускался без прав администратора и молча ничего не делал (UAC не появлялся), а через 3 минуты виджет сбрасывал удаление. Теперь они запускаются напрямую с правами виджета (в режиме без прав — с запросом UAC), виджет ждёт процесс Click-to-Run и пропадания записи «Установленные программы» (папка Office общая с Word/Excel, поэтому её исчезновения не ждёт). «Остатки» у общих компонентов Office не ищутся и не предлагаются к удалению — папка и ключи общие с другими продуктами Office. Если Office всё же не завершил удаление — показывается понятное сообщение с подсказкой закрыть программы Office или удалить через «Параметры → Приложения».
+
+**EN**
+- **Removing Office 2021 components (Project, Visio, etc.)**: these entries belong to the shared Office Click-to-Run installation. Their uninstaller `OfficeClickToRun.exe` was started without administrator rights and silently did nothing (no UAC appeared), and after 3 minutes the widget gave up. Now they are started directly with the widget’s rights (with a UAC prompt when not elevated), the widget waits for the Click-to-Run process and for the Installed apps entry to disappear (the Office folder is shared with Word/Excel, so its removal is not awaited). No “leftovers” are searched or offered for shared Office components — the folder and keys are shared with other Office products. If Office still doesn’t finish, a clear message suggests closing Office apps or removing it via Settings → Apps.
+
+## 2.0.19 — 2026-12-29
+
+**RU**
+- **Одна подсказка одного стиля на весь виджет**: все состояния обновления списков и загрузки показываются одной плашкой по центру окна (зелёный текст в рамке) с единой надписью «Обновление…». Убраны дубли и разнобой: в «Диагностике» больше нет одновременно белой надписи в таблице и плашки (плашка одна — «Обновление…», в том числе при установке обновлений Windows, очистке мусора, сканировании диска и поиске дубликатов — ход сканирования и число просмотренных файлов переехали в неё); удаление программ показывает ту же плашку с названием программы; «Автозагрузка» — без дубля «Идёт сканирование…» в строке состояния; «Брандмауэр» — без «читаю…»; «Ускорение» — «Сканирую ПК…» / «Выполняю…» переехали в общую плашку; «Мониторинг» — загрузка списка процессов тоже «Обновление…». Тексты обновления списков на всех вкладках (Процессы, Службы, Автозагрузка, Сеть, Драйверы, Планировщик, Диагностика) унифицированы: «Обновление…».
+
+**EN**
+- **One hint, one style across the widget**: all list-refresh and loading states are shown by a single centre pill (green text in a frame) with the unified caption “Refreshing…”. Duplicates and mismatches are gone: Diagnostics no longer shows a white table caption together with the pill (one pill only, including Windows updates installation, junk cleanup, drive scan and duplicate search — scan progress and the number of scanned files moved into it); program removal shows the same pill with the program name; Startup has no duplicate “Scanning…” line in the status bar; Firewall has no “reading…” suffix; Boost’s “Scanning the PC…” / “Working…” moved into the common pill; Monitoring’s process list loading also says “Refreshing…”. List-refresh captions on every tab (Processes, Services, Startup, Network, Drivers, Scheduler, Diagnostics) are unified as “Refreshing…”.
+
+## 2.0.17 — 2026-12-29
+
+**RU**
+- **Самообновление**: окно установки на время работы отключает QuickEdit у консоли — клик мышью по окну больше не ставит скрипт на паузу. Раньше окно могло «зависнуть» на шаге «Создаю ярлык на рабочем столе…», хотя ярлык и файлы уже были готовы. Если окно старой версии всё же замерло — нажмите в нём Enter или Esc.
+
+**EN**
+- **Self-update**: the installer window disables console QuickEdit while it runs — clicking inside the window no longer pauses the script. Previously the window could “hang” at “Creating a desktop shortcut…” even though the shortcut and files were already in place. If an older version’s window does freeze, press Enter or Esc in it.
+
 ## 2.0.16 — 2026-12-29
 
 **RU**

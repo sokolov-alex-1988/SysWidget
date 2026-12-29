@@ -52,12 +52,33 @@ namespace SysWidget
                 case "--privacy-test": text = PrivacyTest(); break;
                 case "--hidden-test": text = HiddenTest(); break;
                 case "--gpu-test": text = GpuTest(); break;
+                case "--assistant-test": text = AssistantTest(); break;
                 default: return false;
             }
             // Отчёт — единственный результат проверки: неверный путь (или занятый файл)
             // не должен ронять программу до инициализации журнала — просто выходим.
             try { File.WriteAllText(args[1], text); } catch { }
             return true;
+        }
+
+        /// <summary>Локальный сбор «Помощника»: время, безопасность, драйверы, устройства с ошибкой, видеодрайвер; настройка предупреждения.</summary>
+        static string AssistantTest()
+        {
+            var sb = new StringBuilder();
+            var sw = Stopwatch.StartNew();
+            AsstParts p = Assistant.Collect();
+            sb.AppendLine("collect_ms=" + sw.Elapsed.TotalMilliseconds.ToString("0", System.Globalization.CultureInfo.InvariantCulture));
+            int ok = 0, warn = 0, bad = 0, unk = 0;
+            foreach (PcRow r in p.Security) { if (r.Severity == 0) ok++; else if (r.Severity == 1) warn++; else if (r.Severity == 2) bad++; else unk++; }
+            sb.AppendLine("security: ok=" + ok + " warn=" + warn + " danger=" + bad + " unknown=" + unk);
+            int third = 0, old = 0;
+            foreach (DrvRow d in p.Drivers) { if (d.IsMicrosoft || d.Company.Length == 0) continue; third++; if (d.Date != DateTime.MinValue && d.Date < DateTime.Now.AddYears(-5)) old++; }
+            sb.AppendLine("drivers: total=" + p.Drivers.Count + " third=" + third + " old5y=" + old);
+            sb.AppendLine("deviceErrors=" + p.DeviceErrors.Count + (p.DeviceErrors.Count > 0 ? " [" + p.DeviceErrors[0] + "]" : ""));
+            foreach (AsstVideo v in p.Video) sb.AppendLine("video: " + v.Name + " | " + v.Version + " | " + v.Date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+            string json = Prefs.ToJson();
+            sb.AppendLine("prefsAskKey=" + (json.IndexOf("\"AssistantNetAsk\":", StringComparison.Ordinal) >= 0));
+            return sb.ToString();
         }
 
         /// <summary>Вендорские счётчики ГП (NVML/ADL): провайдер, значения и время опроса; плюс снимок сэмплера.</summary>

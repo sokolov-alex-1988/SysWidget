@@ -339,6 +339,10 @@ namespace SysWidget
                     delegate { return Prefs.SearchEngine; },
                     delegate(int i) { Prefs.SearchEngine = i; Prefs.Save(); })));
 
+            page.Children.Add(Line(Lang.S("Помощник: предупреждать перед интернетом", "Assistant: warn before the internet"),
+                OnOff(delegate { return Prefs.AssistantNetAsk; },
+                      delegate(bool v) { Prefs.AssistantNetAsk = v; Prefs.Save(); })));
+
             page.Children.Add(Line(Lang.S("Папка данных", "Data folder"),
                 ActionChip(Lang.S("Открыть", "Open"), delegate
                 {

@@ -412,8 +412,8 @@ namespace SysWidget
                 "установленные программы installed apps удаление uninstall", delegate { PalOpenDiag(14); }, false));
             list.Add(PalMake(gCmd, Lang.S("Обновления", "Updates"), Lang.S("Windows, драйверы, программы", "Windows, drivers, programs"),
                 "обновления updates windows драйверы программы winget", delegate { PalOpenDiag(12); }, false));
-            list.Add(PalMake(gCmd, Lang.S("Состояние ПК", "PC health"), Lang.S("защита, перезагрузка, питание, батарея", "security, reboot, power, battery"),
-                "состояние пк health защита батарея план питания", delegate { PalOpenDiag(DxMode.Health); }, false));
+            list.Add(PalMake(gCmd, Lang.S("Помощник — что сделать", "Assistant — what to do"), Lang.S("сводный отчёт: обновления, драйверы, защита, диски", "summary: updates, drivers, protection, disks"),
+                "помощник assistant что сделать отчёт проверка обновления драйверы актуально совет состояние пк health защита батарея план питания", delegate { PalOpenDiag(DxMode.Assistant); }, false));
             list.Add(PalMake(gCmd, Lang.S("Проверка безопасности", "Security check"), Lang.S("чек-лист защиты Windows", "Windows security checklist"),
                 "проверка безопасности security защита брандмауэр firewall", delegate { PalOpenDiag(5); }, false));
             list.Add(PalMake(gCmd, Lang.S("Паспорт ПК", "PC passport"), Lang.S("отчёт о железе и системе", "hardware and system report"),

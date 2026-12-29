@@ -138,6 +138,16 @@ namespace SysWidget
         /// повышенный виджет иначе запустил бы его с админ-токеном без запроса UAC. Если деинсталлятору
         /// нужны права, Windows покажет обычный запрос UAC. null — запущен, иначе текст ошибки.
         /// </summary>
+        /// <summary>
+        /// Компонент общей установки Office Click-to-Run (Word, Excel, Project, Visio и др.): в реестре у него отдельная
+        /// запись, но деинсталлятор — OfficeClickToRun.exe с ARP-аргументами. Запущенный без прав администратора, он
+        /// молча ничего не делает (UAC не появляется), поэтому такие записи запускаем напрямую из виджета.
+        /// </summary>
+        public static bool IsClickToRun(PcRow r)
+        {
+            return r != null && (r.Path ?? "").IndexOf("OfficeClickToRun.exe", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
         public static string Uninstall(PcRow r, out Process proc)
         {
             proc = null;
@@ -145,6 +155,17 @@ namespace SysWidget
             {
                 string exe, args;
                 Split(r.Path, out exe, out args);
+                if (IsClickToRun(r))
+                {
+                    // виджет уже работает с правами администратора — запускаем напрямую и держим процесс,
+                    // чтобы дождаться завершения; без прав (песочница) попросим UAC
+                    var psi = new ProcessStartInfo(exe, args);
+                    try { string wd = Path.GetDirectoryName(exe); if (!string.IsNullOrEmpty(wd) && Directory.Exists(wd)) psi.WorkingDirectory = wd; } catch { }
+                    psi.UseShellExecute = true;
+                    if (!AdminMode.IsElevated) psi.Verb = "runas";
+                    proc = Process.Start(psi);
+                    return null;
+                }
                 string err = Utils.StartProgram(exe, args, "");
                 if (err.Length > 0)
                 {

@@ -308,10 +308,10 @@ namespace SysWidget
                             if (s.Modes == null || s.Modes.Length == 0) { err = "diagnostics section without modes: " + s.Name; break; }
                             foreach (int m in s.Modes)
                             {
-                                if (m < 0 || m > DxMode.Health || m == 8) { err = "bad mode " + m + " in " + s.Name; break; }
+                                if (m < 0 || m > DxMode.Assistant || m == 8) { err = "bad mode " + m + " in " + s.Name; break; }
                                 if (!seenModes.Add(m)) { err = "mode " + m + " is in two sections: " + s.Name; break; }
                                 if (DxModeName(m).Length == 0) { err = "mode " + m + " has no name"; break; }
-                                int di = m == DxMode.Health ? 15 : m;
+                                int di = m == DxMode.Health ? 15 : m == DxMode.Assistant ? 16 : m;
                                 if (m != DxMode.Box && (di >= DxDescRu.Length || string.IsNullOrEmpty(DxDescRu[di]))) { err = "mode " + m + " has no description"; break; }
                             }
                         }

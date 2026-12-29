@@ -469,7 +469,7 @@ namespace SysWidget
         double TotalWidth()
         {
             double sum = 0;
-            for (int i = 0; i < _cols.Length; i++) sum += _cols[i].Width;
+            for (int i = 0; i < _cols.Length; i++) sum += ColW(i);
             return sum;
         }
 
@@ -574,10 +574,20 @@ namespace SysWidget
         double ColW(int i)
         {
             Col c = _cols[i];
-            if (!c.Flex || _manual) return c.Width;
+            bool last = i == _cols.Length - 1;
             double others = 0;
             for (int k = 0; k < _cols.Length; k++) if (k != i) others += _cols[k].Width;
-            return Math.Max(c.Width, ActualWidth - others);
+            double fit = ActualWidth - others;
+            if (last)
+            {
+                // последний столбец не уходит за правый край окна: эластичный (Flex) заполняет остаток
+                // и ужимается до Min, если соседние столбцы стали шире (автоширина, ручная ширина)
+                if (c.Flex) return Math.Max(c.Min, fit);
+                return Math.Min(c.Width, Math.Max(c.Min, fit));
+            }
+            if (!c.Flex) return c.Width;
+            if (_manual) return c.Width;
+            return Math.Max(c.Width, fit);
         }
 
         protected override Size MeasureOverride(Size availableSize)
@@ -816,6 +826,8 @@ namespace SysWidget
             for (int c = 0; c < _cols.Length; c++)
             {
                 cx += ColW(c);
+                // правый край последнего столбца прижат к краю окна — его не тянем
+                if (c == _cols.Length - 1 && cx >= ActualWidth - 4) break;
                 if (Math.Abs(x - cx) <= 4) return c;
             }
             return -1;

@@ -22,6 +22,7 @@ namespace SysWidget
         public Func<object, string> Text;               // содержимое ячейки
         public Func<object, string> Color;              // цвет текста «#RRGGBB» (null — обычный)
         public Func<object, bool> Check;                // не null — в ячейке рисуется галочка, клик по ней зовёт CheckToggled
+        public Func<object, bool> HasCheck;             // необязательно: false — у этой строки галочки нет (столбец только для части строк)
         public Func<object, object, int> Compare;       // сортировка по возрастанию (null — по тексту)
     }
 
@@ -233,6 +234,8 @@ namespace SysWidget
             if (ScrollChanged != null) ScrollChanged();
         }
 
+        public List<object> Items { get { return _all; } }
+
         public int AllCount { get { return _all.Count; } }
         public int ViewCount { get { return _view.Count; } }
 
@@ -308,7 +311,7 @@ namespace SysWidget
             get { return _vOff; }
             set { double v = Math.Max(0, Math.Min(Math.Max(0, VExtent - VViewport), value)); if (v == _vOff) return; _vOff = v; InvalidateVisual(); RefreshHoverAfterScroll(); }
         }
-        public double HExtent { get { double s = 0; foreach (GridColumn c in _cols) s += c.Width; return s; } }
+        public double HExtent { get { double s = 0; for (int i = 0; i < _cols.Length; i++) s += ColW(i); return s; } }
         public double HViewport { get { return ActualWidth; } }
         public double HOffset
         {
@@ -325,10 +328,20 @@ namespace SysWidget
         double ColW(int i)
         {
             GridColumn c = _cols[i];
-            if (!c.Flex || _manual) return c.Width;
+            bool last = i == _cols.Length - 1;
             double others = 0;
             for (int k = 0; k < _cols.Length; k++) if (k != i) others += _cols[k].Width;
-            return Math.Max(c.Width, ActualWidth - others);
+            double fit = ActualWidth - others;
+            if (last)
+            {
+                // последний столбец никогда не уходит за правый край окна: эластичный (Flex) всегда заполняет
+                // остаток до края и ужимается до Min, если соседние столбцы стали шире (автоширина, ручная ширина)
+                if (c.Flex) return Math.Max(c.Min, fit);
+                return Math.Min(c.Width, Math.Max(c.Min, fit));
+            }
+            if (!c.Flex) return c.Width;
+            if (_manual) return c.Width;
+            return Math.Max(c.Width, fit);
         }
 
         protected override Size MeasureOverride(Size availableSize)
@@ -397,7 +410,8 @@ namespace SysWidget
                     GridColumn col = _cols[c];
                     if (col.Check != null)
                     {
-                        if (cw > 12)
+                        // галочка рисуется, только если строка её поддерживает (HasCheck); иначе ячейка пустая
+                        if (cw > 12 && (col.HasCheck == null || SafeHasCheck(col, item)))
                         {
                             bool on = false;
                             try { on = col.Check(item); } catch { }
@@ -423,6 +437,18 @@ namespace SysWidget
                 }
                 x += cw;
             }
+        }
+
+        static bool SafeHasCheck(GridColumn col, object item)
+        {
+            try { return col.HasCheck(item); } catch { return false; }
+        }
+
+        bool RowCheckable(int row, int col)
+        {
+            if (row < 0 || row >= _view.Count || col < 0 || col >= _cols.Length) return false;
+            GridColumn c = _cols[col];
+            return c.Check != null && (c.HasCheck == null || SafeHasCheck(c, _view[row]));
         }
 
         void DrawHeader(DrawingContext dc, double w)
@@ -456,6 +482,8 @@ namespace SysWidget
             for (int c = 0; c < _cols.Length; c++)
             {
                 cx += ColW(c);
+                // правый край последнего столбца прижат к краю окна — его не тянем (столбец сам подстраивается под окно)
+                if (c == _cols.Length - 1 && cx >= ActualWidth - 4) break;
                 if (Math.Abs(x - cx) <= 4) return c;
             }
             return -1;
@@ -534,7 +562,7 @@ namespace SysWidget
             }
             int row = RowAt(p.Y);
             int col = ColAt(p.X);
-            if (row >= 0 && col >= 0 && _cols[col].Check != null)
+            if (RowCheckable(row, col))
             {
                 Select(row);
                 if (e.ClickCount == 1 && CheckToggled != null) CheckToggled(_view[row]);
@@ -570,8 +598,9 @@ namespace SysWidget
                 return;
             }
             int checkCol = p.Y >= HeadH ? ColAt(p.X) : -1;
+            int checkRow = p.Y >= HeadH ? RowAt(p.Y) : -1;
             Cursor = p.Y < HeadH && EdgeAt(p.X) >= 0 ? Cursors.SizeWE
-                : checkCol >= 0 && _cols[checkCol].Check != null ? Cursors.Hand : Cursors.Arrow;
+                : RowCheckable(checkRow, checkCol) ? Cursors.Hand : Cursors.Arrow;
             int row = RowAt(p.Y);
             SetHover(row);
         }

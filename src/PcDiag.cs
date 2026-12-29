@@ -34,6 +34,10 @@ namespace SysWidget
         public string IconPath = "";         // DisplayIcon — откуда взять папку установки, если InstallLocation пуст
         public string ProdCode = "";         // {GUID} продукта MSI
         public bool Msi;                     // WindowsInstaller = 1
+        // «Помощник»: куда ведёт двойной щелчок по строке (-1 — никуда; GoMode >= 0 — режим «Диагностики», иначе вкладка GoTab)
+        public int GoTab = -1, GoMode = -1;
+        // «Помощник»: действие кнопки «Обновить выбранное» ("win" — обновления Windows, "drv" — драйвер ActArg, "drvall" — все необязательные, "apps" — программы winget, "scan" — поиск драйверов устройств; пусто — открыть раздел)
+        public string Act = "", ActArg = "";
     }
 
     /// <summary>Одна загрузка Windows из журнала Diagnostics-Performance (событие 100), время в мс.</summary>

@@ -11,6 +11,13 @@ using System.Text.RegularExpressions;
 
 namespace SysWidget
 {
+    /// <summary>Необязательный драйвер из Центра обновления: название и сведения для сопоставления с установленным устройством.</summary>
+    public sealed class WinDriverInfo
+    {
+        public string Title = "", HardwareId = "", Provider = "", Version = "";
+        public DateTime Date;
+    }
+
     /// <summary>Доступное обновление программы (из winget).</summary>
     public sealed class AppUpdate
     {
@@ -31,6 +38,8 @@ namespace SysWidget
         public static volatile List<string> WinTitles = new List<string>();
         /// <summary>Необязательные драйверы: Центр обновления прячет их в «Дополнительных параметрах».</summary>
         public static volatile List<string> WinDrivers = new List<string>();
+        /// <summary>Те же необязательные драйверы с идентификатором оборудования (для «Помощника»), по тем же индексам.</summary>
+        public static volatile List<WinDriverInfo> WinDriverInfos = new List<WinDriverInfo>();
         public static volatile List<AppUpdate> Apps = new List<AppUpdate>();
         /// <summary>Размер загрузки в байтах по тем же индексам, что WinTitles и WinDrivers (0 — Windows не сообщила). У программ (winget) размера нет.</summary>
         public static volatile List<long> WinSizes = new List<long>(), WinDriverSizes = new List<long>();
@@ -54,13 +63,14 @@ namespace SysWidget
         /// </summary>
         const long MaxPlausibleDownload = 10L * 1024 * 1024 * 1024;
 
-        static void CheckWindows(out List<string> software, out List<string> drivers, out string error, out List<long> softwareSizes, out List<long> driverSizes)
+        static void CheckWindows(out List<string> software, out List<string> drivers, out string error, out List<long> softwareSizes, out List<long> driverSizes, out List<WinDriverInfo> driverInfos)
         {
             error = "";
             software = new List<string>();
             drivers = new List<string>();
             softwareSizes = new List<long>();
             driverSizes = new List<long>();
+            driverInfos = new List<WinDriverInfo>();
             try
             {
                 Type t = Type.GetTypeFromProgID("Microsoft.Update.Session");
@@ -76,7 +86,18 @@ namespace SysWidget
                     long size = 0;
                     try { size = (long)Convert.ToDecimal(u.MaxDownloadSize); } catch { }
                     if (size < 0 || size > MaxPlausibleDownload) size = 0;      // см. MaxPlausibleDownload
-                    if (type == 2) { drivers.Add((string)u.Title); driverSizes.Add(size); }
+                    if (type == 2)
+                    {
+                        string title = (string)u.Title;
+                        drivers.Add(title); driverSizes.Add(size);
+                        var di = new WinDriverInfo();
+                        di.Title = title;
+                        try { di.HardwareId = Convert.ToString(u.DriverHardwareID) ?? ""; } catch { }
+                        try { di.Provider = Convert.ToString(u.DriverProvider) ?? ""; } catch { }
+                        try { di.Version = Convert.ToString(u.DriverVerVersion) ?? ""; } catch { }
+                        try { di.Date = Convert.ToDateTime(u.DriverVerDate); } catch { }
+                        driverInfos.Add(di);
+                    }
                     else { software.Add((string)u.Title); softwareSizes.Add(size); }
                 }
             }
@@ -227,6 +248,35 @@ namespace SysWidget
             catch (Exception ex) { ErrorLog.Write("upgrade app", ex); }
         }
 
+        /// <summary>Обновить выбранные программы: одно видимое окно winget, команды идут по очереди (cmd через проводник — с обычными правами пользователя).</summary>
+        public static void UpgradeApps(List<string> ids)
+        {
+            if (ids == null || ids.Count == 0) return;
+            var sb = new StringBuilder("@echo off\r\n");
+            int n = 0;
+            foreach (string id in ids)
+            {
+                if (!Regex.IsMatch(id ?? "", @"^[A-Za-z0-9._+\-]+$")) continue;   // id идёт в командную строку
+                sb.Append("winget upgrade --id ").Append(id).Append(" --accept-source-agreements --accept-package-agreements\r\n");
+                n++;
+            }
+            if (n == 0) return;
+            sb.Append("pause\r\n");
+            try
+            {
+                string file = AppPaths.File_("winget-update.cmd");
+                File.WriteAllText(file, sb.ToString(), Encoding.Default);
+                var psi = new ProcessStartInfo("explorer.exe", "\"" + file + "\"");
+                psi.UseShellExecute = true;
+                Process.Start(psi);
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("upgrade apps", ex);
+                foreach (string id in ids) UpgradeApp(id);
+            }
+        }
+
         /// <summary>Обновить все программы из списка: видимое окно winget (запрос UAC виден пользователю). Драйверы и Windows сюда не входят.</summary>
         public static void UpgradeAll()
         {
@@ -290,7 +340,14 @@ namespace SysWidget
         /// </summary>
         public static void InstallWindows(Action<InstallResult> done)
         {
-            InstallStart("IsInstalled=0 and IsHidden=0 and Type='Software'", null, "install windows updates", done);
+            InstallStart("IsInstalled=0 and IsHidden=0 and Type='Software'", null, null, "install windows updates", done);
+        }
+
+        /// <summary>Установить только выбранные обновления Windows (по точным названиям); остальные не трогает.</summary>
+        public static void InstallWindowsSelected(List<string> titles, Action<InstallResult> done)
+        {
+            if (titles == null || titles.Count == 0) return;
+            InstallStart("IsInstalled=0 and IsHidden=0 and Type='Software'", titles, null, "install selected windows updates", done);
         }
 
         /// <summary>
@@ -299,17 +356,17 @@ namespace SysWidget
         /// </summary>
         public static void InstallDriver(string title, Action<InstallResult> done)
         {
-            InstallStart("IsInstalled=0 and IsHidden=0 and Type='Driver'", title, "install windows driver", done);
+            InstallStart("IsInstalled=0 and IsHidden=0 and Type='Driver'", new List<string>(new string[] { title }), title, "install windows driver", done);
         }
 
-        static void InstallStart(string search, string driverTitle, string logTag, Action<InstallResult> done)
+        static void InstallStart(string search, List<string> onlyTitles, string driverTitle, string logTag, Action<InstallResult> done)
         {
             if (Busy || Installing) return;
             Installing = true;
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
                 var res = new InstallResult();
-                try { InstallCore(search, driverTitle, res); }
+                try { InstallCore(search, onlyTitles, driverTitle, res); }
                 catch (Exception ex)
                 {
                     ErrorLog.Write(logTag, ex);
@@ -323,8 +380,9 @@ namespace SysWidget
         }
 
         /// <summary>driverTitle == null — все программные обновления; иначе только драйвер с этим названием.</summary>
-        static void InstallCore(string search, string driverTitle, InstallResult res)
+        static void InstallCore(string search, List<string> onlyTitles, string driverTitle, InstallResult res)
         {
+            bool explicitPick = onlyTitles != null;
             Type t = Type.GetTypeFromProgID("Microsoft.Update.Session");
             if (t == null) { res.Error = Lang.S("Windows Update Agent недоступен", "Windows Update Agent unavailable"); return; }
             dynamic session = Activator.CreateInstance(t);
@@ -334,20 +392,23 @@ namespace SysWidget
             dynamic pick = Activator.CreateInstance(ct);
             int n = found.Updates.Count;
             bool matched = false;
+            var pickedTitles = new List<string>();
             for (int i = 0; i < n; i++)
             {
                 dynamic u = found.Updates.Item(i);
                 string title = (string)u.Title;
+                if (onlyTitles != null && !onlyTitles.Contains(title)) continue;
                 if (driverTitle != null && !string.Equals(title, driverTitle, StringComparison.Ordinal)) continue;
                 matched = true;
                 bool needInput = false;
                 try { needInput = (bool)u.InstallationBehavior.CanRequestUserInput; } catch { }
                 // при массовой установке программных обновлений пропускаем те, что могут спросить пользователя;
-                // выбранный драйвер ставим по явному подтверждению из диалога — даже если Windows помечает его
-                // «может запросить ввод» (в Центре обновления такой драйвер может и не показываться)
-                if (needInput && driverTitle == null) { res.Lines.Add(Lang.S("пропущено, нужно ваше участие: ", "skipped, needs your input: ") + title); continue; }
+                // выбранные пользователем обновления и драйвер ставим по явному подтверждению из диалога — даже если
+                // Windows помечает их «может запросить ввод» (в Центре обновления такой драйвер может и не показываться)
+                if (needInput && !explicitPick) { res.Lines.Add(Lang.S("пропущено, нужно ваше участие: ", "skipped, needs your input: ") + title); continue; }
                 try { if (!(bool)u.EulaAccepted) u.AcceptEula(); } catch { }
                 pick.Add(u);
+                pickedTitles.Add(title);
                 if (driverTitle != null) break;
             }
             if (driverTitle != null && (int)pick.Count == 0)
@@ -357,6 +418,8 @@ namespace SysWidget
                     : Lang.S("необязательный драйвер не найден в списке обновлений Windows (возможно, уже установлен) — нажмите «Обновить»", "the optional driver was not found in Windows Update (it may already be installed) — press Refresh");
                 return;
             }
+            if (onlyTitles != null && driverTitle == null)
+                foreach (string tn in onlyTitles) if (!pickedTitles.Contains(tn)) res.Lines.Add(Lang.S("не найдено (возможно, уже установлено): ", "not found (maybe already installed): ") + tn);
             if ((int)pick.Count == 0) return;
 
             dynamic downloader = session.CreateUpdateDownloader();
@@ -412,6 +475,7 @@ namespace SysWidget
             {
                 List<string> sw = new List<string>(), dr = new List<string>();
                 List<long> sws = new List<long>(), drs = new List<long>();
+                List<WinDriverInfo> dri = new List<WinDriverInfo>();
                 string we = "", ae = "";
                 List<AppUpdate> a = new List<AppUpdate>();
                 try
@@ -419,9 +483,9 @@ namespace SysWidget
                     // Windows ищется долго, winget — быстро: идут параллельно
                     var tw = new System.Threading.Thread((System.Threading.ThreadStart)delegate
                     {
-                        List<string> s2, d2; string e2; List<long> z2, y2;
-                        CheckWindows(out s2, out d2, out e2, out z2, out y2);
-                        sw = s2; dr = d2; we = e2; sws = z2; drs = y2;
+                        List<string> s2, d2; string e2; List<long> z2, y2; List<WinDriverInfo> i2;
+                        CheckWindows(out s2, out d2, out e2, out z2, out y2, out i2);
+                        sw = s2; dr = d2; we = e2; sws = z2; drs = y2; dri = i2;
                     });
                     tw.IsBackground = true;
                     tw.Start();
@@ -431,7 +495,7 @@ namespace SysWidget
                 catch (Exception ex) { ErrorLog.Write("check updates", ex); }
                 finally
                 {
-                    WinTitles = sw; WinDrivers = dr; WinError = we; WinSizes = sws; WinDriverSizes = drs;
+                    WinTitles = sw; WinDrivers = dr; WinDriverInfos = dri; WinError = we; WinSizes = sws; WinDriverSizes = drs;
                     Apps = a; AppError = ae;
                     System.Threading.Thread.MemoryBarrier();      // списки — до отметки «проверено»: UI не увидит новые заголовки со старыми размерами
                     Checked = DateTime.Now;

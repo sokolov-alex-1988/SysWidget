@@ -913,7 +913,8 @@ namespace SysWidget
                 _nwMode = (int)Num(t, "NMode", 0);
                 if (_nwMode < 0 || _nwMode > 10) _nwMode = 0;
                 _dxMode = (int)Num(t, "DMode", 0);
-                if (_dxMode < 0 || _dxMode > DxMode.Health || _dxMode == 8) _dxMode = 0;      // 8 — упразднённый режим из старых настроек
+                if (_dxMode < 0 || _dxMode > DxMode.Assistant || _dxMode == 8) _dxMode = 0;      // 8 — упразднённый режим из старых настроек
+                if (_dxMode == DxMode.Health) _dxMode = DxMode.Assistant;                          // «Состояние ПК» (16) объединено с «Помощником»
                 _njSub = (int)Num(t, "NSub", 1);
                 if (_njSub < 0 || _njSub > 2) _njSub = 1;
             }

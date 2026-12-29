@@ -253,7 +253,8 @@ namespace SysWidget
             int all = _at.AllCount, view = _at.ViewCount;
             if (_tabTexts[3] != null && _autoTabName.Length > 0 && all > 0) SetText(_tabTexts[3], _autoTabName + " [" + all + "]");
             // число записей — в подписи категории «Автозагрузка [N]»; в нижней строке не дублируем
-            string s = Autostart.Busy && all == 0 ? Lang.S("Идёт сканирование…", "Scanning…") : "";
+            // (ход сканирования показывает общая плашка по центру «Обновление…»)
+            string s = "";
             // выбранная запись — в панели сведений, режим и фильтр — на чипах и в поле фильтра;
             // в строке не дублируем
             SetText(_auStatus, s);

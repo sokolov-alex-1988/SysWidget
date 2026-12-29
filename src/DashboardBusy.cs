@@ -3,6 +3,7 @@
 // SysWidget - https://github.com/sokolov-alex-1988/SysWidget
 
 using System;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media.Animation;
@@ -66,7 +67,10 @@ namespace SysWidget
             string msg = (_win != null && _win.IsVisible) ? BusyNow() : null;
             if (msg == null) { _busySince = DateTime.MinValue; BusyHide(); return; }
             if (_busySince == DateTime.MinValue) _busySince = DateTime.Now;
-            if ((DateTime.Now - _busySince).TotalMilliseconds < BusyDelayMs) return;
+            // у «Диагностики» и «Ускорения» своя таблица: при обновлении списка он скрыт, поэтому плашку показываем сразу,
+            // без задержки; в остальных вкладках задержка не даёт мигать на быстрых фоновых обновлениях
+            bool immediate = _tab == 9 || _tab == TabOptimize;
+            if (!immediate && (DateTime.Now - _busySince).TotalMilliseconds < BusyDelayMs) return;
             if (_busyShown != msg) { _busyText.Text = msg; _busyShown = msg; }
             if (_busyPill.Visibility != Visibility.Visible)
             {
@@ -76,37 +80,74 @@ namespace SysWidget
             }
         }
 
-        /// <summary>Что сейчас читается на активной вкладке; null — ничего.</summary>
+        /// <summary>Единая надпись плашки на время обновления любого списка/страницы.</summary>
+        static string BusyRefreshWord() { return Lang.S("Обновление…", "Refreshing…"); }
+
+        /// <summary>Что сейчас читается на активной вкладке; null — ничего. Одна плашка по центру одного стиля на весь виджет.</summary>
         string BusyNow()
         {
             switch (_tab)
             {
-                case 1: return _procBusy != 0 ? Lang.S("Обновляю список процессов…", "Updating the process list…") : null;
-                case 2: return _svcBusy != 0 ? Lang.S("Читаю список служб…", "Reading the service list…") : null;
-                case 3: return Autostart.Busy ? Lang.S("Сканирую автозагрузку…", "Scanning startup items…") : null;
+                case 1: return _procBusy != 0 ? BusyRefreshWord() : null;
+                case 2: return _svcBusy != 0 ? BusyRefreshWord() : null;
+                case 3: return Autostart.Busy ? BusyRefreshWord() : null;
                 case 5:
-                    if (_nwMode <= 3) return _nwBusy != 0 ? Lang.S("Читаю сетевые соединения…", "Reading network connections…") : null;
-                    if (_nwMode == 4) return _njBusy ? Lang.S("Читаю журнал соединений…", "Reading the connection log…") : null;
-                    if (_nwMode == 5) return _njBusy ? Lang.S("Читаю кэш DNS…", "Reading the DNS cache…") : null;
-                    if (_nwMode == 6) return _naBusy ? Lang.S("Читаю сетевые адаптеры…", "Reading network adapters…") : null;
-                    if (_nwMode == 9) return _nwfBusy && _nwfManual ? Lang.S("Ищу сети Wi-Fi…", "Looking for Wi-Fi networks…") : null;
-                    if (_nwMode == 10) return _nbkBusy ? Lang.S("Читаю правила брандмауэра…", "Reading firewall rules…") : null;
-                    if (_nwMode == 7) return _nvBusy ? Lang.S("Опрашиваю устройства в сети…", "Querying devices on the network…") : null;
+                    if (_nwMode <= 3) return _nwBusy != 0 ? BusyRefreshWord() : null;
+                    if (_nwMode == 4) return _njBusy ? BusyRefreshWord() : null;
+                    if (_nwMode == 5) return _njBusy ? BusyRefreshWord() : null;
+                    if (_nwMode == 6) return _naBusy ? BusyRefreshWord() : null;
+                    if (_nwMode == 9) return _nwfBusy && _nwfManual ? BusyRefreshWord() : null;
+                    if (_nwMode == 10) return _nbkBusy ? BusyRefreshWord() : null;
+                    if (_nwMode == 7) return _nvBusy ? BusyRefreshWord() : null;
                     return null;
-                case 6: return _drvBusy != 0 ? Lang.S("Читаю драйверы и проверяю подписи…", "Reading drivers and checking signatures…") : null;
-                case 8: return _scBusy != 0 ? Lang.S("Читаю задачи планировщика…", "Reading scheduled tasks…") : null;
-                case 9:
-                    if (DxMode.IsLog(_dxMode)) return _dxBusy ? Lang.S("Читаю журналы Windows…\nэто может занять несколько секунд", "Reading the Windows logs…\nthis may take a few seconds") : null;
-                    if (_dxMode == DxMode.Passport) return _dxInfoBusy ? Lang.S("Собираю паспорт ПК…", "Collecting the PC passport…") : null;
-                    if (_dxMode == DxMode.Security) return _dxInfoBusy ? Lang.S("Проверяю безопасность…", "Running the security check…") : null;
-                    if (_dxMode == DxMode.FileLock) return _dxLockBusy ? Lang.S("Ищу, что держит файл…", "Looking for what holds the file…") : null;
-                    if (_dxMode == DxMode.DiskHealth) return _dxHealthBusy ? Lang.S("Проверяю диски…", "Checking the drives…") : null;
-                    if (_dxMode == DxMode.DiskUsage) return DiskMap.Busy ? Lang.S("Сканирую диск…\nэто занимает 1–3 минуты", "Scanning the drive…\nit takes 1–3 minutes") : null;
-                    if (_dxMode == DxMode.Usb) return _dxUsbBusy ? Lang.S("Читаю устройства…", "Reading devices…") : null;
-                    if (_dxMode == DxMode.Programs) return _dxProgBusy ? Lang.S("Читаю список программ…", "Reading the program list…") : null;
-                    if (_dxMode == DxMode.Cleanup) return _dxCleanBusy ? Lang.S("Считаю или очищаю мусор…\nэто может занять до минуты", "Counting or cleaning junk…\nthis may take up to a minute") : null;
-                    if (_dxMode == DxMode.Updates) return Updates.Installing ? Lang.S("Устанавливаю обновления Windows…\nЭто может занять десятки минут. Не выключайте компьютер.", "Installing Windows updates…\nThis may take tens of minutes. Do not turn off the computer.") : Updates.Busy ? Lang.S("Поиск обновлений…", "Searching for updates…") : null;
-                    return null;
+                case 6: return _drvBusy != 0 ? BusyRefreshWord() : null;
+                case 8: return _scBusy != 0 ? BusyRefreshWord() : null;
+                case 9: return BusyNowDiag();
+                case TabOptimize: return _optBusy ? Lang.S("Выполняю…", "Working…") : _optScanning ? BusyRefreshWord() : null;
+            }
+            return null;
+        }
+
+        string BusyNowDiag()
+        {
+            if (DxMode.IsLog(_dxMode)) return _dxBusy ? BusyRefreshWord() : null;
+            if (DxMode.IsInfo(_dxMode)) return _dxInfoBusy ? BusyRefreshWord() : null;
+            if (_dxMode == DxMode.FileLock) return _dxLockBusy ? BusyRefreshWord() : null;
+            if (_dxMode == DxMode.DiskHealth) return _dxHealthBusy ? BusyRefreshWord() : null;
+            if (_dxMode == DxMode.Usb) return _dxUsbBusy ? BusyRefreshWord() : null;
+            if (_dxMode == DxMode.Programs)
+            {
+                if (_dxProgStage == 0) return _dxProgBusy ? BusyRefreshWord() : null;
+                // ход удаления программ (этапы 1, 2, 4): единственное уведомление — эта же плашка, с названием программы
+                if (_dxProgStage == 1 || _dxProgStage == 2 || _dxProgStage == 4)
+                    return _dxLeftNote.Length > 0 ? _dxLeftNote : BusyRefreshWord();
+                return null;        // этап 3 — чек-лист остатков, ничего не идёт
+            }
+            if (_dxMode == DxMode.Cleanup)
+                return _dxCleanBusy && !_dxCleanRunning ? BusyRefreshWord()
+                    : _dxCleanBusy ? Lang.S("Очищаю мусор…\nэто может занять до минуты", "Cleaning junk…\nthis may take up to a minute") : null;
+            if (_dxMode == DxMode.Updates)
+                return Updates.Installing ? Lang.S("Устанавливаю обновления Windows…\nЭто может занять десятки минут. Не выключайте компьютер.", "Installing Windows updates…\nThis may take tens of minutes. Do not turn off the computer.")
+                    : Updates.Busy ? BusyRefreshWord() : null;
+            if (_dxMode == DxMode.DiskUsage)
+            {
+                if (DiskMap.Busy)
+                {
+                    string seen = DiskMap.SeenFiles.ToString("N0", CultureInfo.InvariantCulture).Replace(',', ' ');
+                    return _dxDupView
+                        ? Lang.S("Сканирую диск… просмотрено ", "Scanning the drive… ") + seen + Lang.S(" файлов, затем начну искать дубликаты.", " files, then duplicates will be searched.")
+                        : Lang.S("Сканирую диск… просмотрено ", "Scanning the drive… ") + seen + Lang.S(" файлов, ", " files, ") + DiskMap.Fmt(DiskMap.SeenBytes) + Lang.S(". Обычно 1–3 минуты.", ". Usually 1–3 minutes.");
+                }
+                if (_dxDupView && DupFinder.Busy)
+                    return Lang.S("Ищу дубликаты… проверено ", "Finding duplicates… checked ") + DupFinder.Done + Lang.S(" из ", " of ") + DupFinder.Total;
+                return null;
+            }
+            if (_dxMode == DxMode.Health) return _dxHealthRefreshing ? BusyRefreshWord() : null;
+            if (_dxMode == DxMode.Assistant)
+            {
+                if (Updates.Installing) return Lang.S("Устанавливаю обновления Windows…\nЭто может занять десятки минут. Не выключайте компьютер.", "Installing Windows updates…\nThis may take tens of minutes. Do not turn off the computer.");
+                if (_asstOnline && Updates.Busy) return Lang.S("Проверка версий в интернете…", "Checking versions online…");
+                return _asstBusy ? BusyRefreshWord() : null;
             }
             return null;
         }

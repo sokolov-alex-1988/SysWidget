@@ -292,7 +292,7 @@ namespace SysWidget
             pill.IsHitTestVisible = false;
             pill.Visibility = _topProcs == null ? Visibility.Visible : Visibility.Collapsed;
             TextBlock pt = Small(11, cAccent);
-            pt.Text = Lang.S("Обновляю список процессов…", "Updating the process list…");
+            pt.Text = Lang.S("Обновление…", "Refreshing…");        // та же надпись и тот же стиль, что у общей плашки обновления
             pt.TextAlignment = TextAlignment.Center;
             pill.Child = pt;
             _topBusyPill = pill;

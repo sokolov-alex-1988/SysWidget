@@ -31,7 +31,7 @@ namespace SysWidget
         readonly List<UIElement> _dxWebOnly = new List<UIElement>();      // «Найти в интернете»: журналы ошибок и сбоев
         // Подразделы вкладки «Диагностика»: какие режимы входят в каждый. Разделы и их порядок — в DashboardTabs.cs.
         static readonly int[] DxSubLogs = { 0, 1, 2, 3 };          // Журналы
-        static readonly int[] DxSubChecks = { 16, 4, 5 };          // Проверки
+        static readonly int[] DxSubChecks = { 17, 4, 5 };          // Проверки: «Помощник» (сюда вошло прежнее «Состояние ПК»), паспорт, безопасность
         static readonly int[] DxSubDisks = { 9, 10, 13 };          // Диски
         static readonly int[] DxSubUpdates = { 12 };               // Обновления
         static readonly int[] DxSubPrograms = { 14 };              // Программы
@@ -65,6 +65,7 @@ namespace SysWidget
             public const int Programs = 14;     // установленные программы
             public const int Box = 15;          // чёрный ящик
             public const int Health = 16;       // состояние ПК
+            public const int Assistant = 17;    // помощник: сводный отчёт «что сделать»
 
             /// <summary>Журналы Windows: ошибки, сбои, падающие программы, медленный запуск.</summary>
             public static bool IsLog(int m) { return m >= Events && m <= SlowBoot; }
@@ -94,6 +95,7 @@ namespace SysWidget
                 case DxMode.Programs: return Lang.S("Установленные программы", "Installed programs");
                 case DxMode.Box: return Lang.S("Чёрный ящик", "Black box");
                 case DxMode.Health: return Lang.S("Состояние ПК", "PC health");
+                case DxMode.Assistant: return Lang.S("Помощник", "Assistant");
                 default: return "";
             }
         }
@@ -104,7 +106,9 @@ namespace SysWidget
         readonly List<TextBlock> _dxLvlTexts = new List<TextBlock>();
         Action _dxPerRefresh, _dxLvlRefresh;
         TextBlock _dxDesc;
-        Border _dxRefreshBtn;          // общая кнопка «Обновить»; в «Занято на диске» скрыта — там своя «Сканировать диск»
+        Border _dxRefreshBtn;          // общая кнопка «Обновить»; в «Занято на диске» скрыта — там своя «Сканировать диск»; в «Обновлениях» — кнопка действия
+        TextBlock _dxRefreshBtnText;   // её надпись: в «Обновлениях» «Обновить»/«Update», в остальных — «Обновить»/«Refresh»
+        Border _dxCopyBtn;             // «Копировать»; в «Обновлениях» скрыта — там только «Обновить» и «Центр обновления»
         static readonly string[] DxDescRu =
         {
             "Что Windows записала в журналах System и Application: ошибки и предупреждения, одинаковые схлопнуты и посчитаны. Откройте, когда компьютер ведёт себя странно, и нужно понять почему.",
@@ -119,10 +123,11 @@ namespace SysWidget
             "Состояние физических дисков, свободное место с прогнозом, ошибки диска и точки восстановления. Откройте, чтобы заранее заметить умирающий диск.",
             "Самые большие папки и файлы системного диска. Откройте, когда не хватает места: нажмите «Сканировать диск».",
             "Что подключено сейчас, устройства с ошибками и история USB-накопителей. Откройте, если устройство не определяется или нужно узнать, что подключали.",
-            "Что устарело на компьютере: обновления Windows, необязательные драйверы и программы (через winget). Обновления Windows ставит кнопка «Установить Windows» или Центр обновления; выбранный необязательный драйвер — кнопка «Установить драйвер»; программу — кнопка «Обновить программу».",
+            "Что устарело на компьютере: обновления Windows, необязательные драйверы и программы (через winget). Отметьте галочками в столбце «Обновить», что обновлять, и нажмите «Обновить»: обновления Windows и драйверы скачаются и установятся тихо (после может понадобиться перезагрузка), программы обновятся в видимом окне winget. «Центр обновления» откроет Windows Update. Без нажатия «Обновить» ничего не меняется.",
             "Безопасная очистка мусора: временные файлы, отчёты об ошибках, кэши значков, эскизов и браузеров; корзина — отдельная галочка (по умолчанию выключена). Сначала считается, сколько можно освободить; удаляется только по кнопке «Очистить» и после подтверждения. «Загрузки», пароли и закладки не затрагиваются; история и куки браузеров — отдельная галочка (по умолчанию выключена), удаляются безвозвратно и только у закрытых браузеров.",
             "Список установленных программ: версия, издатель, размер, дата установки. Кнопка «Удалить…» запускает штатный деинсталлятор, затем находит остатки (папки данных и кэшей, реестр, ярлыки, службы, задачи, брандмауэр) — удаление только после подтверждения в чек-листе. Для нескольких программ: отметьте их галочками в столбце «Удалить» и нажмите «Удалить отмеченные» — деинсталляторы запустятся по очереди, остатки всех удалённых соберутся в один общий чек-лист.",
-            "Сводка «всё ли в порядке»: обновления, свободное место, состояние дисков, автозагрузка, ошибки системы за сутки, время работы, утечки памяти, ожидает перезагрузки, защита (брандмауэр и антивирус), температура процессора и батарея. Двойной щелчок по строке открывает раздел, который отвечает за проверку."
+            "Сводка «всё ли в порядке»: обновления, свободное место, состояние дисков, автозагрузка, ошибки системы за сутки, время работы, утечки памяти, ожидает перезагрузки, защита (брандмауэр и антивирус), температура процессора и батарея. Двойной щелчок по строке открывает раздел, который отвечает за проверку.",
+            "Помощник проверяет компьютер и составляет список: что сделать обязательно, что желательно и что уже в порядке — обновления Windows и программ, необязательные драйверы, устройства с ошибкой, сторонние драйверы и видеодрайвер, защита, диски, память, температура. Строки отсортированы по важности; двойной щелчок открывает нужный раздел. Всё локально, без интернета. Точные версии обновлений уточняет кнопка «Проверить версии в интернете…» — перед запросом она предупредит, куда и что будет отправлено. Кнопка «Обновить выбранное» (или двойной щелчок) выполняет действие строки: установить обновления Windows, драйверы из Центра обновления, обновить программы через winget — только после подтверждения; после установки отчёт обновляется сам."
         };
         static readonly string[] DxDescEn =
         {
@@ -138,10 +143,11 @@ namespace SysWidget
             "Physical disk health, free space with a forecast, disk errors and restore points. Open it to spot a dying disk in advance.",
             "The biggest folders and files of the system drive. Open it when space runs out: press “Scan drive”.",
             "What is connected now, devices with errors and the history of USB drives. Open it when a device is not recognised or to see what was connected.",
-            "What is out of date on the PC: Windows updates, optional drivers and apps (via winget). Windows updates are installed by the “Install Windows” button or Windows Update; the selected optional driver with “Install driver”; an app with “Update app”.",
+            "What is out of date on the PC: Windows updates, optional drivers and apps (via winget). Tick what to update in the “Update” column and press “Update”: Windows updates and drivers are downloaded and installed quietly (a restart may be needed afterwards), apps are updated in a visible winget window. “Windows Update” opens Windows Update. Nothing changes until you press “Update”.",
             "Safe junk cleanup: temp files, error reports, icon, thumbnail and browser caches; the Recycle Bin is a separate tick (off by default). It first counts what can be freed; files are deleted only by the “Clean” button after confirmation. Downloads, passwords and bookmarks are untouched; browser history and cookies are a separate tick (off by default), deleted permanently and only for closed browsers.",
             "Installed programs: version, publisher, size, install date. The “Uninstall…” button starts the program's own uninstaller, then finds leftovers (data and cache folders, registry, shortcuts, services, tasks, firewall) — deletion only after you confirm the checklist. For several programs: tick them in the “Uninstall” column and press “Uninstall selected” — uninstallers run one after another, leftovers of all removed programs go into one combined checklist.",
-            "The “is everything OK” summary: updates, free space, disk health, startup items, system errors in 24 h, uptime, memory leaks, restart pending, protection (firewall and antivirus), CPU temperature and battery. Double-click a row to open the section that owns the check."
+            "The “is everything OK” summary: updates, free space, disk health, startup items, system errors in 24 h, uptime, memory leaks, restart pending, protection (firewall and antivirus), CPU temperature and battery. Double-click a row to open the section that owns the check.",
+            "The Assistant checks the PC and builds a to-do list: what to do now, what is recommended and what is already fine — Windows and app updates, optional drivers, devices with errors, third-party and video drivers, protection, disks, memory, temperature. Rows are sorted by priority; double-click opens the matching section. Everything is local, no internet. Exact update versions are refined by “Check versions online…” — it warns first what is sent and where. “Update selected” (or a double-click) runs the row action: install Windows updates, drivers from Windows Update, update apps via winget — only after confirmation; the report refreshes itself afterwards."
         };
         readonly List<UIElement> _dxEventsOnly = new List<UIElement>();
         readonly List<UIElement> _dxPeriodOnly = new List<UIElement>();
@@ -184,6 +190,9 @@ namespace SysWidget
             _dxCleanRunning = false;
             _dxHealthRefreshing = false;
             if (_dxHealthRefTimer != null) { _dxHealthRefTimer.Stop(); _dxHealthRefTimer = null; }
+            _dxAsstOnly.Clear();
+            _asst = null; _asstBusy = false; _asstWait = false; _asstOnline = false;
+            if (_asstTimer != null) { _asstTimer.Stop(); _asstTimer = null; }
             var host = new Grid();
             host.Visibility = Visibility.Collapsed;
             host.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -248,9 +257,10 @@ namespace SysWidget
 
             TextBlock t;
             Border lb;
-            _dxRefreshBtn = PillBtn(Lang.S("Обновить", "Refresh"), delegate { DxRefreshAll(); }, out t);
+            _dxRefreshBtn = PillBtn(Lang.S("Обновить", "Refresh"), delegate { DxRefreshAll(); }, out _dxRefreshBtnText);
             rowTools.Children.Add(_dxRefreshBtn);
-            rowTools.Children.Add(PillBtn(Lang.S("Копировать", "Copy"), delegate { DxCopy(); }, out t));
+            _dxCopyBtn = PillBtn(Lang.S("Копировать", "Copy"), delegate { DxCopy(); }, out t);
+            rowTools.Children.Add(_dxCopyBtn);
             lb = PillBtn(Lang.S("Найти в интернете", "Search the web"), delegate { DxWebSearch(); }, out t);
             lb.ToolTip = Theme.Tip(Lang.S("Откроет браузер с поиском по выбранной ошибке или программе. В запрос идут только источник, код, название и начало сообщения; пути и имя пользователя вычищаются.",
                 "Opens the browser with a search for the selected error or program. Only the source, code, name and the start of the message are sent; paths and the user name are stripped."));
@@ -264,16 +274,6 @@ namespace SysWidget
             lb = PillBtn(Lang.S("Выполнить…", "Run…"), delegate { DxFixRun(); }, out t);
             rowTools.Children.Add(lb); _dxFixOnly.Add(lb);
             lb = PillBtn(Lang.S("Центр обновления", "Windows Update"), delegate { Updates.OpenWindowsUpdate(); }, out t);
-            rowTools.Children.Add(lb); _dxUpdOnly.Add(lb);
-            lb = PillBtn(Lang.S("Обновить программу", "Update app"), delegate { DxUpdApp(); }, out t);
-            rowTools.Children.Add(lb); _dxUpdOnly.Add(lb);
-            lb = PillBtn(Lang.S("Обновить всё", "Update all"), delegate { DxUpdAll(); }, out t);
-            rowTools.Children.Add(lb); _dxUpdOnly.Add(lb);
-            lb = PillBtn(Lang.S("Установить Windows", "Install Windows"), delegate { DxUpdInstallWin(); }, out t);
-            rowTools.Children.Add(lb); _dxUpdOnly.Add(lb);
-            lb = PillBtn(Lang.S("Установить драйвер", "Install driver"), delegate { DxUpdInstallDriver(); }, out t);
-            lb.ToolTip = Theme.Tip(Lang.S("Устанавливает выбранный необязательный драйвер из Центра обновления Windows. Ставьте, только если с устройством есть проблема: такие драйверы часто старые или универсальные.",
-                "Installs the selected optional driver from Windows Update. Install it only if the device has a problem: such drivers are often old or generic."));
             rowTools.Children.Add(lb); _dxUpdOnly.Add(lb);
             lb = PillBtn(Lang.S("Очистить", "Clean"), delegate { DxCleanRun(); }, out t);
             rowTools.Children.Add(lb); _dxCleanOnly.Add(lb);
@@ -295,6 +295,14 @@ namespace SysWidget
             lb.ToolTip = Theme.Tip(Lang.S("Удаляет несколько программ: отметьте их галочками в столбце «Удалить». Деинсталляторы запускаются по очереди, остатки всех удалённых собираются в один чек-лист.",
                 "Removes several programs: tick them in the “Uninstall” column. Uninstallers run one after another, leftovers of all removed programs go into one checklist."));
             rowTools.Children.Add(lb); _dxProgOnly.Add(lb);
+            lb = PillBtn(Lang.S("Обновить выбранное", "Update selected"), delegate { AsstRunSelected(); }, out _dxAsstBtnText);
+            lb.ToolTip = Theme.Tip(Lang.S("Выполняет действие выбранной строки: установить обновления Windows, драйверы из Центра обновления, обновить программы через winget или запустить поиск драйверов; для остальных строк — открывает раздел. Двойной щелчок по строке — то же самое.",
+                "Runs the action of the selected row: install Windows updates, drivers from Windows Update, update apps via winget or run the driver search; for other rows it opens the section. Double-clicking the row does the same."));
+            rowTools.Children.Add(lb); _dxAsstOnly.Add(lb);
+            lb = PillBtn(Lang.S("Проверить версии в интернете…", "Check versions online…"), delegate { AsstOnlineClick(); }, out t);
+            lb.ToolTip = Theme.Tip(Lang.S("Запускает проверку обновлений Windows, необязательных драйверов и программ через winget. Перед запросом предупредит, какие сайты опрашиваются и какие данные передаются (если предупреждение не отключено в настройках).",
+                "Runs a check of Windows updates, optional drivers and apps via winget. Before sending it warns which sites are queried and what data is sent (unless the warning is disabled in Settings)."));
+            rowTools.Children.Add(lb); _dxAsstOnly.Add(lb);
             lb = PillBtn(Lang.S("Открыть папку", "Open folder"), delegate { DxProgFolder(); }, out t);
             rowTools.Children.Add(lb); _dxProgOnly.Add(lb);
             lb = PillBtn(Lang.S("Удалить отмеченное", "Delete selected"), delegate { DxLeftRun(); }, out t);
@@ -322,7 +330,7 @@ namespace SysWidget
             _dx.Include = DxInclude;
             _dx.SelectionChanged += delegate { DxDetails(); };
             _dx.CheckToggled += delegate(object o) { DxCleanCheck(o); };
-            _dx.RowActivated += delegate(object o) { if (_dxMode == DxMode.Fixes) DxFixRun(); else if (_dxMode == DxMode.Updates) DxUpdRowActivate(); else if (_dxMode == DxMode.Cleanup) DxCleanToggle(); else if (_dxMode == DxMode.Programs && _dxProgStage == 3) DxLeftToggle(); else if (_dxMode == DxMode.Programs && _dxProgStage == 0) DxProgToggle(); else if (_dxMode == DxMode.Health) DxHealthOpen(o); };
+            _dx.RowActivated += delegate(object o) { if (_dxMode == DxMode.Fixes) DxFixRun(); else if (_dxMode == DxMode.Updates) DxUpdRowActivate(); else if (_dxMode == DxMode.Cleanup) DxCleanToggle(); else if (_dxMode == DxMode.Programs && _dxProgStage == 3) DxLeftToggle(); else if (_dxMode == DxMode.Programs && _dxProgStage == 0) DxProgToggle(); else if (_dxMode == DxMode.Health) DxHealthOpen(o); else if (_dxMode == DxMode.Assistant) AsstRunSelected(); };
             _dxEmpty = Small(11, cMid);
             _dxEmpty.HorizontalAlignment = HorizontalAlignment.Center;
             _dxEmpty.VerticalAlignment = VerticalAlignment.Top;
@@ -370,7 +378,7 @@ namespace SysWidget
         {
             int sub = DxSubtabOf(_dxMode);
             // Нумерация описаний историческая: слот 15 — «Состояние ПК» (режим 16); «Чёрный ящик» (15) описан отдельно.
-            int desc = _dxMode == DxMode.Health ? 15 : _dxMode;
+            int desc = _dxMode == DxMode.Health ? 15 : _dxMode == DxMode.Assistant ? 16 : _dxMode;
             if (_dxDesc != null && _dxMode == DxMode.Box) { _dxDesc.Text = Lang.S(DxBoxDescRu, DxBoxDescEn); _dxDesc.Foreground = Theme.B(cMid); }
             else if (_dxDesc != null && desc >= 0 && desc < DxDescRu.Length) { _dxDesc.Text = Lang.S(DxDescRu[desc], DxDescEn[desc]); _dxDesc.Foreground = Theme.B(cMid); }
             int shown = 0;
@@ -399,11 +407,14 @@ namespace SysWidget
             foreach (UIElement e in _dxProgOnly) e.Visibility = (_dxMode == DxMode.Programs && _dxProgStage == 0) ? Visibility.Visible : Visibility.Collapsed;
             foreach (UIElement e in _dxLeftOnly) e.Visibility = (_dxMode == DxMode.Programs && _dxProgStage == 3) ? Visibility.Visible : Visibility.Collapsed;
             foreach (UIElement e in _dxBoxOnly) e.Visibility = _dxMode == DxMode.Box ? Visibility.Visible : Visibility.Collapsed;
+            foreach (UIElement e in _dxAsstOnly) e.Visibility = _dxMode == DxMode.Assistant ? Visibility.Visible : Visibility.Collapsed;
             foreach (UIElement e in _dxPeriodOnly) e.Visibility = DxMode.IsLog(_dxMode) ? Visibility.Visible : Visibility.Collapsed;
 
             // «Занято на диске»: «Обновить» вызывала тот же DxSpaceScan, что и «Сканировать диск», —
             // две кнопки на одно действие. Оставляем одну, понятную.
             if (_dxRefreshBtn != null) _dxRefreshBtn.Visibility = _dxMode == DxMode.DiskUsage ? Visibility.Collapsed : Visibility.Visible;
+            if (_dxRefreshBtnText != null) _dxRefreshBtnText.Text = _dxMode == DxMode.Updates ? Lang.S("Обновить", "Update") : Lang.S("Обновить", "Refresh");
+            if (_dxCopyBtn != null) _dxCopyBtn.Visibility = _dxMode == DxMode.Updates ? Visibility.Collapsed : Visibility.Visible;
             if (_dxDupBtnText != null)
             {
                 _dxDupBtnText.Text = _dxDupView ? Lang.S("К списку папок", "Back to folders") : Lang.S("Найти дубликаты", "Find duplicates");
@@ -712,14 +723,15 @@ namespace SysWidget
             else if (_dxMode == DxMode.Security) hint = Lang.S("Ничего не меняется — только проверка", "Nothing is changed — checks only");
             else if (_dxMode == DxMode.Passport) hint = Lang.S("Сведения о компьютере и Windows", "Computer and Windows information");
             else if (_dxData != null) hint = Lang.S("Обновлено ", "Updated ") + _dxData.Stamp.ToString("HH:mm:ss");
+            if (DxPageRefreshing()) { s = _dxMode == DxMode.FileLock && _dxLockPath.Length > 0 ? _dxLockPath : ""; hint = ""; }
+            SetText(_dxStatus, s.Trim());
             SetText(_dxHint, hint);
 
-            bool pageRefreshing = DxPageRefreshing();
-            if (view == 0 && (pageRefreshing || (!_dxBusy && !_dxLockBusy && !(_dxInfoBusy && DxMode.IsInfo(_dxMode)))))
+            // во время обновления страницы список скрыт, а по центру показывается общая плашка «Обновление…» (DashboardBusy)
+            if (view == 0 && !DxPageRefreshing())
             {
                 string m;
-                if (pageRefreshing) m = DxRefreshingWord();
-                else if (_dxMode == DxMode.FileLock) m = _dxLockErr.Length > 0 ? _dxLockErr : _dxLockPath.Length == 0
+                if (_dxMode == DxMode.FileLock) m = _dxLockErr.Length > 0 ? _dxLockErr : _dxLockPath.Length == 0
                     ? Lang.S("Нажмите «Выбрать файл…» или «Выбрать папку…» — здесь появятся программы и службы, которые держат файл открытым. Так узнают, почему файл не удаляется или не переименовывается («файл используется другим процессом»).",
                              "Press “Choose file…” or “Choose folder…” — the programs and services that hold the file open will appear here. That is how you find out why a file cannot be deleted or renamed (“in use by another process”).")
                     : Lang.S("Никто не держит этот файл (или папку): его можно удалять и переименовывать. Если Windows всё равно не даёт — файл может держать система на уровне драйвера: перезагрузите компьютер.",

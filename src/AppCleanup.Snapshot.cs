@@ -25,6 +25,9 @@ namespace SysWidget
             s.DisplayName = (r.Name ?? "").Trim();
             s.Publisher = (r.Module ?? "").Trim();
             s.Installed = r.Time;
+            // общий компонент Office Click-to-Run (Word/Excel/Project/Visio): папка и службы общие с другими
+            // продуктами Office, остатки после удаления не ищем и снимок не собираем
+            if (InstalledApps.IsClickToRun(r)) return s;
             s.InstallDir = InstallDirOf(r);
             if (s.InstallDir.Length > 0 && IsProtectedPath(s.InstallDir)) s.InstallDir = "";
 
@@ -446,9 +449,9 @@ namespace SysWidget
             return RegistryKey.OpenBaseKey(h, v);
         }
 
-        static bool DirHoldsProgram(string installDir, DateTime started)
+        static bool DirHoldsProgram(string installDir, DateTime started, bool office)
         {
-            if (installDir.Length == 0) return false;
+            if (installDir.Length == 0 && !office) return false;
             try
             {
                 foreach (Process p in Process.GetProcesses())
@@ -457,8 +460,15 @@ namespace SysWidget
                     {
                         string path = "";
                         try { path = p.MainModule.FileName; } catch { }
-                        if (path.Length > 0 && IsUnder(path, installDir)) return true;
+                        if (installDir.Length > 0 && path.Length > 0 && IsUnder(path, installDir)) return true;
                         if (string.Equals(p.ProcessName, "msiexec", StringComparison.OrdinalIgnoreCase))
+                        {
+                            try { if (p.StartTime >= started.AddSeconds(-5)) return true; } catch { }
+                        }
+                        // Office Click-to-Run: деинсталлятор и его клиент живут в отдельной папке (Common Files\ClickToRun),
+                        // а не в папке Office — считаем их «занятыми», пока они работают
+                        if (office && (string.Equals(p.ProcessName, "OfficeClickToRun", StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(p.ProcessName, "OfficeC2RClient", StringComparison.OrdinalIgnoreCase)))
                         {
                             try { if (p.StartTime >= started.AddSeconds(-5)) return true; } catch { }
                         }
@@ -477,23 +487,28 @@ namespace SysWidget
         public static bool WaitUninstaller(PcRow r, Process proc, string installDir)
         {
             DateTime started = DateTime.Now;
+            bool c2r = InstalledApps.IsClickToRun(r);
             try { if (proc != null) proc.WaitForExit(30 * 60 * 1000); } catch { }
             DateTime lastAlive = DateTime.Now;
-            for (int i = 0; i < 400; i++)
+            // у компонента Office Click-to-Run папка общая с другими продуктами Office и не исчезнет —
+            // признак удаления только пропавшая запись Uninstall; удаление идёт через службу ClickToRun, поэтому ждём дольше
+            int maxIter = c2r ? 1700 : 400;
+            for (int i = 0; i < maxIter; i++)
             {
                 bool keyGone = !RegKeyExists(r);
                 bool dirGone = installDir.Length == 0 || !Directory.Exists(installDir);
-                if (keyGone && dirGone) break;
-                bool busy = DirHoldsProgram(installDir, started);
+                if (c2r ? keyGone : (keyGone && dirGone)) break;
+                bool busy = DirHoldsProgram(installDir, started, c2r);
                 if (busy) lastAlive = DateTime.Now;
                 // без процесса-деинсталлятора (запуск через проводник) даём больше времени на запрос UAC
-                int idleLimit = proc == null ? 180 : 20;
+                int idleLimit = c2r ? 180 : (proc == null ? 180 : 20);
                 if (!busy && (DateTime.Now - lastAlive).TotalSeconds > idleLimit) break;      // никто не работает и ничего не меняется
                 Thread.Sleep(700);
             }
             Thread.Sleep(700);
             bool keyStill = RegKeyExists(r);
             bool dirStill = installDir.Length > 0 && Directory.Exists(installDir);
+            if (c2r) return !keyStill;
             return !keyStill || !dirStill;
         }
 
