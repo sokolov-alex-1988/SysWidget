@@ -281,6 +281,28 @@ namespace SysWidget
             _gpuFreeLine = free;
             root.Children.Add(free);
 
+            // вендорские счётчики ГП (NVML у NVIDIA, ADL у AMD): строки появляются, когда карта их отдаёт
+            TextBlock tpl, ckl, mkl, fnl;
+            _gpuTempLine = MeterLine(Lang.S("Температура", "Temperature"), 90, 90, out tpl, out _gpuTempMeter, out _gpuTempVal);
+            _gpuTempLine.Margin = new Thickness(0, 4, 0, 1);
+            _gpuTempLine.Visibility = Visibility.Collapsed;
+            root.Children.Add(_gpuTempLine);
+
+            _gpuCoreLine = MeterLine(Lang.S("Частота ядра", "Core clock"), 90, 90, out ckl, out _gpuCoreMeter, out _gpuCoreVal);
+            _gpuCoreLine.Margin = new Thickness(0, 1, 0, 1);
+            _gpuCoreLine.Visibility = Visibility.Collapsed;
+            root.Children.Add(_gpuCoreLine);
+
+            _gpuMemLine = MeterLine(Lang.S("Частота памяти", "Mem clock"), 90, 90, out mkl, out _gpuMemMeter, out _gpuMemVal);
+            _gpuMemLine.Margin = new Thickness(0, 1, 0, 1);
+            _gpuMemLine.Visibility = Visibility.Collapsed;
+            root.Children.Add(_gpuMemLine);
+
+            _gpuFanLine = MeterLine(Lang.S("Кулер", "Fan"), 90, 90, out fnl, out _gpuFanMeter, out _gpuFanVal);
+            _gpuFanLine.Margin = new Thickness(0, 1, 0, 4);
+            _gpuFanLine.Visibility = Visibility.Collapsed;
+            root.Children.Add(_gpuFanLine);
+
             _gpuEngines = Small(9.5, cMid);
             _gpuEngines.Margin = new Thickness(0, 5, 0, 1);
             _gpuEngines.Text = Lang.S("Движки:", "Engines:");

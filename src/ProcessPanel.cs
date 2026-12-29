@@ -47,11 +47,16 @@ namespace SysWidget
         public readonly Border Root;
         readonly TextBlock _title;
         readonly StackPanel _list;
+        readonly Grid _listHost;
         readonly StackPanel _head;
         // Строки списка пересоздаются при каждом обновлении замера (раз в 1,5 с),
         // поэтому наведение считаем по координатам курсора, а не храним в самих строках:
         // иначе подсветка терялась при перестройке и отставала от указателя.
         readonly List<Border> _rowBorders = new List<Border>();
+        // Подсветка строки под курсором — отдельный лёгкий прямоугольник под списком (как в ProcGrid/TableGrid):
+        // при движении мыши двигается только он, фон строк и текст не трогаются.
+        readonly System.Windows.Shapes.Rectangle _hoverBar;
+        readonly TranslateTransform _hoverShift = new TranslateTransform();
         int _hoverRow = -1;
         /// <summary>Физический номер диска, которому принадлежит плашка (Kind.Disk); −1 — не задан.</summary>
         public int DiskIndex = -1;
@@ -99,8 +104,22 @@ namespace SysWidget
             _list = new StackPanel();
             _list.Background = Brushes.Transparent;     // ловим мышь и в промежутках между строками
             Grid.SetIsSharedSizeScope(_list, true);     // столбцы чисел одной ширины у всех строк
-            _list.MouseMove += delegate(object s, MouseEventArgs e) { PaintHover(HitRow(e.GetPosition(_list))); };
-            _list.MouseLeave += delegate { PaintHover(-1); };
+            _list.MouseMove += delegate(object s, MouseEventArgs e) { SetHover(HitRow(e.GetPosition(_list))); };
+            _list.MouseLeave += delegate { SetHover(-1); };
+            _list.SizeChanged += delegate { if (_hoverRow >= 0) UpdateHoverBar(); };
+
+            _hoverBar = new System.Windows.Shapes.Rectangle();
+            _hoverBar.Fill = _hover;
+            _hoverBar.RadiusX = 4;
+            _hoverBar.RadiusY = 4;
+            _hoverBar.IsHitTestVisible = false;
+            _hoverBar.Visibility = Visibility.Collapsed;
+            _hoverBar.RenderTransform = _hoverShift;
+            _hoverBar.HorizontalAlignment = HorizontalAlignment.Left;
+            _hoverBar.VerticalAlignment = VerticalAlignment.Top;
+            _listHost = new Grid();
+            _listHost.Children.Add(_hoverBar);          // под списком: строки прозрачные, прямоугольник виден за текстом
+            _listHost.Children.Add(_list);
 
             // шапка: сводка по метрике и график (бывшая подсказка при наведении)
             _head = new StackPanel();
@@ -110,7 +129,7 @@ namespace SysWidget
             var sp = new StackPanel();
             sp.Children.Add(_title);
             sp.Children.Add(_head);
-            sp.Children.Add(_list);
+            sp.Children.Add(_listHost);
 
             Root = new Border();
             Root.Background = Theme.B(Theme.Surface);
@@ -151,7 +170,7 @@ namespace SysWidget
                 {
                     Point p = Mouse.GetPosition(_list);
                     bool inside = p.X >= 0 && p.Y >= 0 && p.X < _list.ActualWidth && p.Y < _list.ActualHeight;
-                    PaintHover(inside ? HitRow(p) : -1);
+                    SetHover(inside ? HitRow(p) : -1);
                 });
             }
             catch { }
@@ -169,15 +188,30 @@ namespace SysWidget
             return -1;
         }
 
-        void PaintHover(int idx)
+        void SetHover(int idx)
         {
             if (idx < 0 || idx >= _rowBorders.Count) idx = -1;
+            if (idx == _hoverRow) return;
             _hoverRow = idx;
-            for (int i = 0; i < _rowBorders.Count; i++)
-            {
-                Brush bg = i == idx ? _hover : Brushes.Transparent;
-                if (!ReferenceEquals(_rowBorders[i].Background, bg)) _rowBorders[i].Background = bg;
-            }
+            UpdateHoverBar();
+        }
+
+        void UpdateHoverBar()
+        {
+            if (_hoverRow < 0 || _hoverRow >= _rowBorders.Count) { HideHoverBar(); return; }
+            Border b = _rowBorders[_hoverRow];
+            if (b.ActualHeight <= 0 || b.ActualWidth <= 0) { HideHoverBar(); return; }
+            Point tl = b.TranslatePoint(new Point(0, 0), _listHost);
+            _hoverShift.X = tl.X;
+            _hoverShift.Y = tl.Y;
+            _hoverBar.Width = b.ActualWidth;
+            _hoverBar.Height = b.ActualHeight;
+            if (_hoverBar.Visibility != Visibility.Visible) _hoverBar.Visibility = Visibility.Visible;
+        }
+
+        void HideHoverBar()
+        {
+            if (_hoverBar.Visibility != Visibility.Collapsed) _hoverBar.Visibility = Visibility.Collapsed;
         }
 
         void Render()
@@ -203,6 +237,7 @@ namespace SysWidget
             _list.Children.Clear();
             _rowBorders.Clear();
             _hoverRow = -1;
+            HideHoverBar();
             ScheduleHoverRefresh();
 
             // периферия: плашка устройства не зависит от замера процессов

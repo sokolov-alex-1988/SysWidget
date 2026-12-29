@@ -51,12 +51,42 @@ namespace SysWidget
                 case "--websearch-test": text = WebSearchTest(); break;
                 case "--privacy-test": text = PrivacyTest(); break;
                 case "--hidden-test": text = HiddenTest(); break;
+                case "--gpu-test": text = GpuTest(); break;
                 default: return false;
             }
             // Отчёт — единственный результат проверки: неверный путь (или занятый файл)
             // не должен ронять программу до инициализации журнала — просто выходим.
             try { File.WriteAllText(args[1], text); } catch { }
             return true;
+        }
+
+        /// <summary>Вендорские счётчики ГП (NVML/ADL): провайдер, значения и время опроса; плюс снимок сэмплера.</summary>
+        static string GpuTest()
+        {
+            var sb = new StringBuilder();
+            var mon = new GpuMonitor();
+            sb.AppendLine("provider=" + (mon.Provider.Length > 0 ? mon.Provider : "none"));
+            var s = new SysStats();
+            mon.Fill(s);
+            sb.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                "temp={0:0.0} core={1:0} coreMax={2:0} mem={3:0} memMax={4:0} fan={5:0}",
+                s.GpuTempC, s.GpuCoreMHz, s.GpuCoreMaxMHz, s.GpuMemMHz, s.GpuMemMaxMHz, s.GpuFanPct));
+            var sw = Stopwatch.StartNew();
+            for (int i = 0; i < 10; i++) mon.Fill(s);
+            sb.AppendLine("fill10_ms=" + sw.Elapsed.TotalMilliseconds.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+            mon.Dispose();
+            try
+            {
+                using (var smp = new Sampler())
+                {
+                    SysStats st = smp.Sample();
+                    sb.AppendLine(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        "sampler: hasGpu={0} gpu={1:0}% temp={2:0.0} core={3:0} mem={4:0} fan={5:0}",
+                        st.HasGpu, st.Gpu, st.GpuTempC, st.GpuCoreMHz, st.GpuMemMHz, st.GpuFanPct));
+                }
+            }
+            catch (Exception ex) { sb.AppendLine("sampler error: " + ex.Message); }
+            return sb.ToString();
         }
 
         /// <summary>Скан автозагрузки: сколько записей каждого вида и сколько секунд.</summary>

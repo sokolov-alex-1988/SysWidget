@@ -61,6 +61,10 @@ namespace SysWidget
         TextBlock _gpuName, _gpuLoadVal, _gpuVramVal, _gpuFreeVal;
         MeterBar _gpuLoadMeter, _gpuVramMeter, _gpuFreeMeter;
         FrameworkElement _gpuStats, _gpuFreeLine;
+        // вендорские счётчики ГП (температура, частоты, кулер): строки видны, только когда данные есть
+        FrameworkElement _gpuTempLine, _gpuCoreLine, _gpuMemLine, _gpuFanLine;
+        MeterBar _gpuTempMeter, _gpuCoreMeter, _gpuMemMeter, _gpuFanMeter;
+        TextBlock _gpuTempVal, _gpuCoreVal, _gpuMemVal, _gpuFanVal;
         TextBlock _cpuLoadAvg, _cpuUptime;
         double _la1, _la5, _la15;
         DateTime _laAt = DateTime.MinValue;
@@ -469,6 +473,58 @@ namespace SysWidget
                 _gpuVramVal.Text = string.Format(Inv, "{0:0.0} {1}", used, Lang.S("ГБ", "GB"));
                 _gpuVramMeter.Set(0, BarTone(0, false));
                 _gpuFreeLine.Visibility = Visibility.Collapsed;
+            }
+            UpdateGpuVendor(s);
+        }
+
+        /// <summary>
+        /// Температура, частоты ядра и памяти, кулер ГП (NVML/ADL). Чего карта не отдаёт — строка скрыта;
+        /// у встроенной графики (Intel) скрыты все четыре.
+        /// </summary>
+        void UpdateGpuVendor(SysStats s)
+        {
+            if (_gpuTempLine == null) return;
+
+            bool hasTemp = s.GpuTempC > 0 && s.GpuTempC < 150;
+            _gpuTempLine.Visibility = hasTemp ? Visibility.Visible : Visibility.Collapsed;
+            if (hasTemp)
+            {
+                _gpuTempVal.Text = string.Format(Inv, "{0:0} °C", s.GpuTempC);
+                _gpuTempMeter.Set(Math.Max(0, Math.Min(100, s.GpuTempC)) / 100.0, BarTone(s.GpuTempC, false));
+            }
+
+            bool hasCore = s.GpuCoreMHz > 0;
+            _gpuCoreLine.Visibility = hasCore ? Visibility.Visible : Visibility.Collapsed;
+            if (hasCore)
+            {
+                _gpuCoreVal.Text = string.Format(Inv, "{0:0} {1}", s.GpuCoreMHz, Lang.S("МГц", "MHz"));
+                if (s.GpuCoreMaxMHz > 0)
+                {
+                    _gpuCoreMeter.Visibility = Visibility.Visible;
+                    _gpuCoreMeter.Set(Math.Max(0, Math.Min(1, s.GpuCoreMHz / s.GpuCoreMaxMHz)), Theme.GpuColor);
+                }
+                else _gpuCoreMeter.Visibility = Visibility.Collapsed;
+            }
+
+            bool hasMem = s.GpuMemMHz > 0;
+            _gpuMemLine.Visibility = hasMem ? Visibility.Visible : Visibility.Collapsed;
+            if (hasMem)
+            {
+                _gpuMemVal.Text = string.Format(Inv, "{0:0} {1}", s.GpuMemMHz, Lang.S("МГц", "MHz"));
+                if (s.GpuMemMaxMHz > 0)
+                {
+                    _gpuMemMeter.Visibility = Visibility.Visible;
+                    _gpuMemMeter.Set(Math.Max(0, Math.Min(1, s.GpuMemMHz / s.GpuMemMaxMHz)), Theme.GpuColor);
+                }
+                else _gpuMemMeter.Visibility = Visibility.Collapsed;
+            }
+
+            bool hasFan = s.GpuFanPct >= 0 && s.GpuFanPct <= 100;
+            _gpuFanLine.Visibility = hasFan ? Visibility.Visible : Visibility.Collapsed;
+            if (hasFan)
+            {
+                _gpuFanVal.Text = string.Format(Inv, "{0:0}%", s.GpuFanPct);
+                _gpuFanMeter.Set(s.GpuFanPct / 100.0, Theme.Accent);
             }
         }
 

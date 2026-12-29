@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/C%23-5%20%C2%B7%20WPF-239120?style=flat-square" alt="C# 5 / WPF">
   <img src="https://img.shields.io/badge/license-GPLv3-blue?style=flat-square" alt="License: GPLv3">
   <img src="https://img.shields.io/badge/telemetry-none-success?style=flat-square" alt="No telemetry">
-  <img src="https://img.shields.io/badge/version-2.0.6-brightgreen?style=flat-square" alt="Version 2.0.6">
+  <img src="https://img.shields.io/badge/version-2.0.7-brightgreen?style=flat-square" alt="Version 2.0.7">
 </p>
 
 <p align="center">
@@ -42,7 +42,7 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
 
 **Или вручную:**
 
-1. Скачайте `SysWidget-2.0.6-portable.zip` из раздела [Releases](https://github.com/sokolov-alex-1988/SysWidget/releases) и распакуйте в папку, доступную на запись (не в `Program Files`).
+1. Скачайте `SysWidget-2.0.7-portable.zip` из раздела [Releases](https://github.com/sokolov-alex-1988/SysWidget/releases) и распакуйте в папку, доступную на запись (не в `Program Files`).
 2. Запустите `SysWidget.exe`. Если Windows пишет «Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить всё равно» — это обычное предупреждение для файла без цифровой подписи.
 
 > Переносной режим: пустой файл `portable.flag` рядом с `SysWidget.exe` — настройки и история будут храниться в этой же папке.
@@ -52,7 +52,7 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
 | Раздел | Возможности |
 |---|---|
 | **Карточка** | Живые значения ОЗУ, ЦП, каждого диска, ГП, сети и периферии. Любую строку можно скрыть. Клик по строке — топ процессов и завершение с подтверждением; у сети — кто сейчас активнее всего и с какой скоростью. |
-| **Мониторинг** | Графики ЦП и ГП, ядра с мини-графиками, ОЗУ с производителем и частотой, диски с I/O, SMART и прогнозом «хватит на N дней», сеть, топ процессов. Две темы: «Тёмная» (тёплый почти чёрный фон) и «Светлая» (тёплый светлый фон), три акцента: зелёный, янтарный, голубой. |
+| **Мониторинг** | Графики ЦП и ГП, ядра с мини-графиками, ОЗУ с производителем и частотой, диски с I/O, SMART и прогнозом «хватит на N дней», сеть, топ процессов. У дискретных карт NVIDIA/AMD — температура, частоты ядра и памяти и кулер ГП (через родные библиотеки драйвера, только чтение). Две темы: «Тёмная» (тёплый почти чёрный фон) и «Светлая» (тёплый светлый фон), три акцента: зелёный, янтарный, голубой. |
 | **Процессы** | Риск и цифровая подпись, группы и дерево, трафик по процессам, приостановка, карантин, правила приоритета и лимитов, «Найти в интернете», VirusTotal по SHA-256 (файл никуда не отправляется). |
 | **Запуск** | **Автозагрузка** (реестр, папки, задачи, службы), **Службы**, **Планировщик**, окно «Скрытые места…» (IFEO, AppInit_DLLs, Winlogon, WMI-подписки, RunOnce, надстройки Проводника) с оценкой риска, фильтром «Подозрительные» и возможностью игнорировать запись. **Мастер «Ускорить загрузку»**: история времени загрузки Windows, пакетное отложенное включение программ, задач и служб, отключение заметных записей и обратимое переключение быстрого запуска. |
 | **Действия** | **Ускорение**: оценка ПК 0–100, «Ускорить ПК» и чипы «Сейчас грузит». **Исправления**: 32 быстрых действия с кнопками категорий («Все», «Сеть», «Система», «Диски», «Память», «Окружение», «Звук и устройства»). **Игры**: чек-лист «Перед игрой», переключатели Game DVR / Game Mode / HAGS, профиль «Игра», тишина в полном экране. **Автопилот**: автоматизация «условие → действие», профили «Работа», «Игра», «Тишина», «Экономия». **Откат**: чекпоинты, наблюдение за системой и установкой, журнал обратимых изменений. |
@@ -135,7 +135,7 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
 
 **Or manually:**
 
-1. Download `SysWidget-2.0.6-portable.zip` from [Releases](https://github.com/sokolov-alex-1988/SysWidget/releases) and unpack it into a folder you can write to (not `Program Files`).
+1. Download `SysWidget-2.0.7-portable.zip` from [Releases](https://github.com/sokolov-alex-1988/SysWidget/releases) and unpack it into a folder you can write to (not `Program Files`).
 2. Run `SysWidget.exe`. If Windows says “Windows protected your PC”, click “More info” → “Run anyway” — this is the usual warning for an unsigned file.
 
 > Portable mode: put an empty `portable.flag` file next to `SysWidget.exe` and settings and history will live in the same folder.
@@ -145,7 +145,7 @@ $ErrorActionPreference='Stop';[Net.ServicePointManager]::SecurityProtocol=[Net.S
 | Section | What it gives |
 |---|---|
 | **Card** | Live RAM, CPU, every disk, GPU, network and peripherals. Any row can be hidden. Click a row to see the top processes and end one after confirmation; the Network row shows the current top talker and its speed. |
-| **Monitoring** | CPU and GPU charts, per-core mini-charts, RAM maker and speed, disks with I/O, SMART and “lasts about N days” forecast, network, top processes. Two themes: “Dark” (warm near-black) and “Light” (warm light), three accents: green, amber, blue. |
+| **Monitoring** | CPU and GPU charts, per-core mini-charts, RAM maker and speed, disks with I/O, SMART and “lasts about N days” forecast, network, top processes. Discrete NVIDIA/AMD cards also show GPU temperature, core/memory clocks and fan speed (read-only, via the driver’s own libraries). Two themes: “Dark” (warm near-black) and “Light” (warm light), three accents: green, amber, blue. |
 | **Processes** | Risk and digital signature, groups and tree, per-process traffic, suspend, quarantine, priority and limit rules, “Search the web”, VirusTotal by SHA-256 (the file is never uploaded). |
 | **Startup** | **Startup entries** (registry, folders, tasks, services), **Services**, **Scheduler**, the “Hidden places…” window (IFEO, AppInit_DLLs, Winlogon, WMI subscriptions, RunOnce, Explorer add-ons) with risk score, “Suspicious” filter and per-entry ignoring. **“Speed up boot” wizard**: Windows boot-time history, batch delayed start for programs, tasks and services, disabling noticeable entries and a reversible Fast Startup switch. |
 | **Actions** | **Boost**: 0–100 PC score, “Boost PC” and “Running now” chips. **Fixes**: 32 quick actions with category buttons (“All”, “Network”, “System”, “Disks”, “Memory”, “Shell”, “Sound and devices”). **Games**: “Before playing” checklist, Game DVR / Game Mode / HAGS switches, Game profile, quiet in fullscreen. **Autopilot**: “condition → action” automation and Work / Game / Quiet / Economy profiles. **Undo**: checkpoints, system and install watch, journal of reversible changes. |

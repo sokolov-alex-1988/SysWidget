@@ -399,6 +399,9 @@ namespace SysWidget
             // в карточке окна мониторинга загрузка уже показана сверху — оставляем видеопамять
             string line = card ? mem : string.Format(Inv, Lang.S("Загрузка {0:0}% · {1}", "Load {0:0}% · {1}"),
                                         s.Gpu, mem);
+            // температура, частоты и кулер — если карта их отдаёт (NVML/ADL)
+            string tel = GpuTelemetry(s);
+            if (tel.Length > 0) line += "\n" + tel;
             if (h == null || h.GpuName.Length == 0) return line;
 
             string name = h.GpuName;
@@ -406,6 +409,24 @@ namespace SysWidget
                 name.IndexOf(h.GpuMaker, StringComparison.OrdinalIgnoreCase) < 0)
                 name = h.GpuMaker + " " + name;
             return line + "\n" + name;
+        }
+
+        /// <summary>Строка «Температура 52 °C · ядро 1830 МГц · память 7001 МГц · кулер 30%» из того, что отдаёт карта; пусто — нет данных.</summary>
+        static string GpuTelemetry(SysStats s)
+        {
+            var parts = new List<string>();
+            if (s.GpuTempC > 0 && s.GpuTempC < 150)
+                parts.Add(Lang.S("температура ", "temperature ") + string.Format(Inv, "{0:0} °C", s.GpuTempC));
+            if (s.GpuCoreMHz > 0)
+                parts.Add(Lang.S("ядро ", "core ") + string.Format(Inv, "{0:0} {1}", s.GpuCoreMHz, Lang.S("МГц", "MHz")));
+            if (s.GpuMemMHz > 0)
+                parts.Add(Lang.S("память ", "memory ") + string.Format(Inv, "{0:0} {1}", s.GpuMemMHz, Lang.S("МГц", "MHz")));
+            if (s.GpuFanPct >= 0 && s.GpuFanPct <= 100)
+                parts.Add(Lang.S("кулер ", "fan ") + string.Format(Inv, "{0:0}%", s.GpuFanPct));
+            if (parts.Count == 0) return "";
+            string first = parts[0];
+            if (first.Length > 0) parts[0] = char.ToUpperInvariant(first[0]) + first.Substring(1);
+            return string.Join(" · ", parts.ToArray());
         }
 
         static string JoinParts(string a, string b)

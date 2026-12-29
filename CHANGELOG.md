@@ -1,5 +1,21 @@
 # Changelog / История изменений
 
+## 2.0.8 — 2026-12-29
+
+**RU**
+- **Температура, частоты и кулер видеокарты**: в «Мониторинге» в блоке ГП и в шапке плашки «ГП» на карточке показываются температура, частота ядра и видеопамяти, обороты кулера. Данные читаются только на просмотр через родные библиотеки драйвера — NVML у NVIDIA (`nvml.dll`) и ADL у AMD (`atiadlxx.dll`); своих драйверов виджет не ставит и ничего не меняет. Если карта их не отдаёт (встроенная графика Intel), строки скрыты.
+
+**EN**
+- **GPU temperature, clocks and fan**: the Monitor GPU block and the GPU plate header on the card now show temperature, core and memory clocks, and fan speed. Values are read-only, via the driver’s own libraries — NVML for NVIDIA (`nvml.dll`) and ADL for AMD (`atiadlxx.dll`); the widget installs no drivers and changes nothing. The lines are hidden when the adapter does not report them (Intel integrated graphics).
+
+## 2.0.7 — 2026-12-29
+
+**RU**
+- **Плашка «топ процессов»**: подсветка строки под курсором теперь отдельным лёгким слоем, как в таблицах «Процессов» и мониторинга, — список больше не перерисовывает строки на каждом движении мыши. На слабых ПК интерфейс стал отзывчивее.
+
+**EN**
+- **Top-processes plate**: the row hover highlight is now a separate lightweight layer, like in the Processes and monitor tables — the list no longer repaints its rows on every mouse move. The UI is more responsive on slow PCs.
+
 ## 2.0.6 — 2026-12-28
 
 **RU**

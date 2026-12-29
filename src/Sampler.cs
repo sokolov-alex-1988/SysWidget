@@ -55,6 +55,12 @@ namespace SysWidget
         public double VramUsedGB;     // занятая видеопамять (выделенная или общая)
         public double VramSharedGB;   // занятая общая видеопамять (для встроенных ГП)
         public bool HasGpu;           // Windows отдала счётчики GPU
+        public double GpuTempC = -1;  // температура ГП, °C; −1 — нет данных (нужна родная библиотека драйвера: NVML у NVIDIA, ADL у AMD)
+        public double GpuCoreMHz = -1;      // частота ядра ГП, МГц
+        public double GpuCoreMaxMHz = -1;   // максимальная частота ядра ГП, МГц (если известна)
+        public double GpuMemMHz = -1;       // частота видеопамяти, МГц
+        public double GpuMemMaxMHz = -1;    // максимальная частота видеопамяти, МГц (если известна)
+        public double GpuFanPct = -1;       // обороты кулера ГП, %
         public List<GpuProc> GpuProcs = new List<GpuProc>();            // ГП по процессам (pid)
         public Dictionary<string, double> GpuEngines = new Dictionary<string, double>();   // тип движка → %
     }
@@ -210,6 +216,8 @@ namespace SysWidget
         volatile bool _run;
         Thread _worker;
         SysStats _latest;
+        GpuMonitor _gpuVendor;         // вендорские счётчики ГП (NVML/ADL); null — нет данных
+        bool _gpuVendorTried;
 
         /// <summary>Частота фоновых замеров, мс (меняется на лету из окна мониторинга).</summary>
         public volatile int IntervalMs = 1000;
@@ -720,8 +728,27 @@ namespace SysWidget
             ReadNet(s);
 
             ReadGpu(s, details);
+            ReadGpuVendor(s);
 
             return s;
+        }
+
+        /// <summary>
+        /// Температура, частоты и кулер ГП через NVML (NVIDIA) или ADL (AMD) — только чтение.
+        /// Провайдер ищется один раз при первом замере; если родной библиотеки нет (встроенная графика),
+        /// значения остаются −1 и лишней работы не добавляется.
+        /// </summary>
+        void ReadGpuVendor(SysStats s)
+        {
+            if (!_gpuVendorTried)
+            {
+                _gpuVendorTried = true;
+                try { _gpuVendor = new GpuMonitor(); }
+                catch (Exception ex) { ErrorLog.Write("gpu monitor init", ex); _gpuVendor = null; }
+            }
+            if (_gpuVendor == null) return;
+            try { _gpuVendor.Fill(s); }
+            catch (Exception ex) { ErrorLog.Write("gpu monitor", ex); _gpuVendor = null; }
         }
 
         /// <summary>
@@ -889,6 +916,7 @@ namespace SysWidget
             if (_worker != null) { try { _worker.Join(2000); } catch { } _worker = null; }
             if (_q != IntPtr.Zero) { PdhCloseQuery(_q); _q = IntPtr.Zero; }
             if (_arrBuf != IntPtr.Zero) { Marshal.FreeHGlobal(_arrBuf); _arrBuf = IntPtr.Zero; _arrBufSize = 0; }
+            if (_gpuVendor != null) { try { _gpuVendor.Dispose(); } catch { } _gpuVendor = null; }
         }
     }
 }
