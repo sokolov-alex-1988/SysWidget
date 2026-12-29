@@ -38,6 +38,8 @@ namespace SysWidget
         public int GoTab = -1, GoMode = -1;
         // «Помощник»: действие кнопки «Обновить выбранное» ("win" — обновления Windows, "drv" — драйвер ActArg, "drvall" — все необязательные, "apps" — программы winget, "scan" — поиск драйверов устройств; пусто — открыть раздел)
         public string Act = "", ActArg = "";
+        // «Скрытые точки автозапуска»: что это за запись (для совета и удаления) и где она лежит в реестре/WMI
+        public string HideKind = "", Advice = "", RegName = "";
     }
 
     /// <summary>Одна загрузка Windows из журнала Diagnostics-Performance (событие 100), время в мс.</summary>

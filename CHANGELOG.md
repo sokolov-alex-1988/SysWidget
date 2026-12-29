@@ -1,5 +1,15 @@
 # Changelog / История изменений
 
+## 2.0.26 — 2026-12-29
+
+**RU**
+- **«Скрытые точки автозапуска»: совет «что делать» и удаление записи** — у каждой записи теперь есть понятное пояснение и рекомендация (например, OneDriveSetup.exe в RunOnce: установщик OneDrive, не вирус; если OneDrive установлен или не нужен — запись можно удалить; подписанные надстройки Edge/Office/7-Zip/антивируса — «ничего делать не нужно»). Кнопка «Удалить запись» (с подтверждением и описанием, что именно изменится) удаляет значение RunOnce/Policies, отладчик IFEO, DLL из AppInit_DLLs, WMI-подписку с привязками, хук ShellExecuteHooks, BHO, расширение контекстного меню, значок-наложение; для Winlogon Shell/Userinit возвращает стандартные значения Windows. Добавлены «Открыть папку» с файлом и «Игнорировать»; удаление записывается в журнал действий. Нужны права администратора.
+- В самотест добавлена проверка удаления записи (временное значение HKCU RunOnce: скан → совет → удаление → проверка).
+
+**EN**
+- **Hidden startup locations: “What to do” advice and entry removal** — every entry now has a clear explanation and recommendation (e.g. OneDriveSetup.exe in RunOnce: OneDrive installer, not a virus; if OneDrive is installed or not needed, remove the entry; signed Edge/Office/7-Zip/antivirus add-ons — “nothing to do”). “Remove entry” (with confirmation describing what changes) deletes a RunOnce/Policies value, an IFEO debugger, a DLL from AppInit_DLLs, a WMI subscription with its bindings, a ShellExecuteHooks hook, a BHO, a context-menu handler or an icon overlay; for Winlogon Shell/Userinit it restores standard Windows values. “Open folder” and “Ignore” added; removals go to the action log. Administrator rights required.
+- The self-test now covers entry removal (temporary HKCU RunOnce value: scan → advice → remove → verify).
+
 ## 2.0.25 — 2026-12-29
 
 **RU**

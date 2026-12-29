@@ -51,6 +51,7 @@ namespace SysWidget
                 case "--websearch-test": text = WebSearchTest(); break;
                 case "--privacy-test": text = PrivacyTest(); break;
                 case "--hidden-test": text = HiddenTest(); break;
+                case "--hidden-fix-test": text = HiddenFixTest(); break;
                 case "--gpu-test": text = GpuTest(); break;
                 case "--assistant-test": text = AssistantTest(); break;
                 default: return false;
@@ -866,6 +867,42 @@ namespace SysWidget
             int n = 0;
             string text = HiddenAutostart.Report(out n);
             return "count=" + n + "\r\n" + text;
+        }
+
+        /// <summary>Проверка удаления записи «Скрытых мест»: временное значение в HKCU\...\RunOnce → скан → совет → удаление → проверка.</summary>
+        static string HiddenFixTest()
+        {
+            var sb = new StringBuilder();
+            const string sub = @"Software\Microsoft\Windows\CurrentVersion\RunOnce";
+            const string name = "SysWidgetSelfTestHidden";
+            string val = Path.Combine(Environment.SystemDirectory, "whoami.exe");
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(sub))
+                    k.SetValue(name, "\"" + val + "\"");
+                List<PcRow> rows = HiddenAutostart.Scan();
+                PcRow hit = null;
+                foreach (PcRow r in rows) if (r.HideKind == "runonce" && r.RegName == name) { hit = r; break; }
+                if (hit == null) return "FAIL: test entry not found in scan";
+                sb.AppendLine("found: " + hit.Name + " | kind=" + hit.HideKind + " | hive=" + hit.RegHive + " | key=" + hit.RegKey + " | view=" + hit.RegView);
+                sb.AppendLine("advice=" + (hit.Advice.Length > 0 ? "yes" : "NO") + " | describe=" + (HiddenAutostart.DescribeRemoval(hit).Length > 0 ? "yes" : "NO"));
+                string err = HiddenAutostart.Remove(hit);
+                sb.AppendLine("remove=" + (err.Length == 0 ? "ok" : "ERR: " + err));
+                bool still = false;
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(sub))
+                    if (k != null) still = k.GetValue(name) != null;
+                sb.AppendLine("stillPresent=" + still);
+                List<PcRow> after = HiddenAutostart.Scan();
+                bool foundAfter = false;
+                foreach (PcRow r in after) if (r.HideKind == "runonce" && r.RegName == name) { foundAfter = true; break; }
+                sb.AppendLine("inRescan=" + foundAfter);
+                return sb.ToString();
+            }
+            catch (Exception ex) { return "EXCEPTION: " + ex.Message; }
+            finally
+            {
+                try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(sub, true)) if (k != null) k.DeleteValue(name, false); } catch { }
+            }
         }
 
         /// <summary>Проверка «Сервиса»: чекпоинт (снимок + сравнение с текущим), питание, наблюдение.</summary>

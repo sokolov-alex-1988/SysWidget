@@ -4,6 +4,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -16,8 +17,8 @@ namespace SysWidget
 {
     /// <summary>
     /// Окно «Скрытые точки автозапуска»: список с оценкой риска файла (как в «Автозагрузке»),
-    /// фильтром «Подозрительные» и возможностью игнорировать знакомую запись (список хранится
-    /// в hidden-ignore.txt, игнорируемые не показываются в сводке проверок ПК).
+    /// советом «что делать» и действиями: удалить запись (с подтверждением; реестр/WMI/Winlogon/AppInit),
+    /// открыть папку файла или игнорировать знакомую запись (список хранится в hidden-ignore.txt).
     /// </summary>
     public static class HiddenPlacesWindow
     {
@@ -102,8 +103,8 @@ namespace SysWidget
                 FontSize = Theme.Fs(10), Foreground = Theme.B(Theme.TextMid), TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(14, 4, 14, 6)
             };
-            note.Text = Lang.S("Только чтение: ничего не меняется. Риск — оценка по расположению файла, подписи и сведениям о программе; это повод присмотреться, а не диагноз.",
-                               "Read only: nothing is changed. Risk is an estimate from file location, signature and program details; a reason to look closer, not a verdict.");
+            note.Text = Lang.S("Риск — оценка по расположению файла, подписи и сведениям о программе; это повод присмотреться, а не диагноз. Под каждой записью — что делать: ненужную можно удалить (с подтверждением) или нажать «Игнорировать». Для Winlogon и AppInit удаление возвращает стандартные значения Windows.",
+                               "Risk is an estimate from file location, signature and program details; a reason to look closer, not a verdict. Each entry says what to do: remove an unneeded one (with confirmation) or press “Ignore”. For Winlogon and AppInit removing restores the standard Windows values.");
             var topPanel = new StackPanel();
             topPanel.Children.Add(bar);
             topPanel.Children.Add(note);
@@ -250,12 +251,52 @@ namespace SysWidget
                             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 3, 0, 0)
                         });
 
+                    if (r.Advice.Length > 0)
+                        sp.Children.Add(new TextBlock
+                        {
+                            Text = Lang.S("Что делать: ", "What to do: ") + r.Advice, FontSize = Theme.Fs(10),
+                            Foreground = Theme.B(Theme.TextHi),
+                            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0)
+                        });
+
                     PcRow row = r;
+                    var btns = new WrapPanel { Margin = new Thickness(0, 6, 0, 0) };
+                    Border del = chip(Lang.S("Удалить запись", "Remove entry"), delegate
+                    {
+                        string desc = HiddenAutostart.DescribeRemoval(row);
+                        string msg = Lang.S("Удалить запись «", "Remove the entry “") + row.Name + Lang.S("»?", "”?")
+                            + "\n\n" + (desc.Length > 0 ? desc + "\n\n" : "")
+                            + Lang.S("Windows больше не будет её запускать. Кнопкой это не отменить — вернуть можно переустановкой программы или вручную (для Winlogon и AppInit кнопка уже возвращает стандартные значения).",
+                                     "Windows will no longer run it. This cannot be undone with a button — restore it by reinstalling the program or manually (for Winlogon and AppInit the button already restores the standard values).");
+                        if (DarkDialog.Show(win, msg, Lang.S("Скрытые точки автозапуска", "Hidden startup locations"), MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                        string err = HiddenAutostart.Remove(row);
+                        if (err.Length > 0)
+                        {
+                            DarkDialog.Show(win, err, Lang.S("Скрытые точки автозапуска", "Hidden startup locations"), MessageBoxButton.OK, MessageBoxImage.Warning);
+                            return;
+                        }
+                        rows.Remove(row);
+                        refresh();
+                    });
+                    var delText = del.Child as TextBlock;
+                    if (delText != null) delText.Foreground = Theme.B(Theme.WarnColor);
+                    del.BorderBrush = Theme.B(Theme.WarnColor);
+                    btns.Children.Add(del);
+
                     Border act = chip(ign ? Lang.S("Вернуть", "Restore") : Lang.S("Игнорировать", "Ignore"),
                                       delegate { HiddenAutostart.SetIgnored(row, !HiddenAutostart.IsIgnored(row)); refresh(); });
-                    act.Margin = new Thickness(0, 6, 0, 0);
-                    act.HorizontalAlignment = HorizontalAlignment.Left;
-                    sp.Children.Add(act);
+                    btns.Children.Add(act);
+                    string filePath = row.Path;
+                    if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
+                    {
+                        Border open = chip(Lang.S("Открыть папку", "Open folder"), delegate
+                        {
+                            try { Process.Start("explorer.exe", "/select,\"" + filePath + "\""); }
+                            catch (Exception ex) { ErrorLog.Write("hidden open folder", ex); }
+                        });
+                        btns.Children.Add(open);
+                    }
+                    sp.Children.Add(btns);
                     card.Child = sp;
                     list.Children.Add(card);
                 }

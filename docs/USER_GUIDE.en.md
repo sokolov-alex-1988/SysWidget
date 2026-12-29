@@ -25,7 +25,7 @@ The script downloads the latest release, verifies its SHA-256, unpacks to `%LOCA
 
 ### Manually / portable
 
-1. Download `SysWidget-2.0.25-portable.zip` from Releases.
+1. Download `SysWidget-2.0.26-portable.zip` from Releases.
 2. Unpack into any writable folder (not `Program Files`).
 3. Run `SysWidget.exe`. If SmartScreen appears, choose “More info” → “Run anyway” (the file is not code-signed).
 4. To keep settings next to the exe (USB stick), create an empty `portable.flag` file beside it.
@@ -74,7 +74,7 @@ Table with icon, product, risk bar (click for reasons), startup, CPU, RAM, disk,
 
 ### 3. Startup
 
-- **Startup entries** — registry Run keys, Startup folders, scheduled tasks and third-party services, with impact, risk and signature. Disable/enable without deleting; delay start (10 s … 5 min; the widget must be set to run at sign-in for registry/folder entries); alert about new entries; **Hidden places…** read-only window (IFEO, AppInit_DLLs, Winlogon, WMI subscriptions, RunOnce, Explorer add-ons) with a risk score and “Why” per entry, “All / Suspicious / Show ignored” filters and “Ignore / Restore” (stored in `hidden-ignore.txt`, ignored entries are excluded from the Assistant report).
+- **Startup entries** — registry Run keys, Startup folders, scheduled tasks and third-party services, with impact, risk and signature. Disable/enable without deleting; delay start (10 s … 5 min; the widget must be set to run at sign-in for registry/folder entries); alert about new entries; **Hidden places…** window (IFEO, AppInit_DLLs, Winlogon, WMI subscriptions, RunOnce, Explorer add-ons): risk score, “Why” and “What to do” per entry, “Remove entry” (with confirmation; Winlogon/AppInit are restored to standard Windows values), “Open folder”, “All / Suspicious / Show ignored” filters and “Ignore / Restore” (stored in `hidden-ignore.txt`, ignored entries are excluded from the Assistant report).
 - **Speed up boot…** — wizard: Windows boot-time history from the Diagnostics-Performance log, batch delayed start for third-party programs, tasks and services (15 s … 2 min), disabling noticeable startup entries, and a reversible Fast Startup switch. Nothing changes without confirmation; every change goes to Actions → Checkpoints & undo → Undo.
 - **Services** — start/stop/restart, startup type including delayed auto-start.
 - **Scheduler** — all Windows tasks: run, stop, enable, disable.
