@@ -30,12 +30,18 @@ namespace SysWidget
         AppCleanup.Snapshot _dxLeftSnap;
         List<LeftoverItem> _dxLeft;
         string _dxLeftNote = "";
+        string _dxLeftScope = "";      // чья программа (или список имён при пакетном удалении) — для журнала действий
         bool _dxLeftBusy;
 
         GridColumn[] DxProgColumns()
         {
             return new GridColumn[]
             {
+                // галочка для пакетного удаления: отметить несколько программ и нажать «Удалить отмеченные»
+                new GridColumn { Title = Lang.S("Удалить", "Uninstall"), Width = 92, Min = 60,
+                    Text = delegate(object o) { return ((PcRow)o).Checked ? Lang.S("Да", "Yes") : Lang.S("Нет", "No"); },
+                    Check = delegate(object o) { return ((PcRow)o).Checked; },
+                    Color = delegate(object o) { return ((PcRow)o).Checked ? Theme.WarnColor : Theme.TextLabel; } },
                 new GridColumn { Title = Lang.S("Название", "Name"), Width = 360, Min = 120, Text = delegate(object o) { return ((PcRow)o).Name; }, Color = delegate(object o) { return Theme.TextHi; } },
                 new GridColumn { Title = Lang.S("Версия", "Version"), Width = 130, Min = 50, Text = delegate(object o) { return ((PcRow)o).Ver; } },
                 new GridColumn { Title = Lang.S("Издатель", "Publisher"), Width = 240, Min = 70, Text = delegate(object o) { return ((PcRow)o).Module; } },
@@ -125,6 +131,39 @@ namespace SysWidget
             DxLeftCheck(r);
         }
 
+        /// <summary>Программа — сам SysWidget (его папка совпадает с папкой виджета): удалять нельзя.</summary>
+        bool DxProgIsOwn(PcRow r)
+        {
+            if (r == null) return false;
+            string own = AppPaths.AppDir.TrimEnd('\\');
+            string dir = AppCleanup.InstallDirOf(r);
+            return dir.Length > 0 && (string.Equals(dir, own, StringComparison.OrdinalIgnoreCase)
+                || own.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)
+                || dir.StartsWith(own + "\\", StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>Галочка в столбце «Удалить» (и двойной щелчок по строке) в списке установленных программ.</summary>
+        void DxProgCheck(PcRow r)
+        {
+            if (r == null || _dxMode != DxMode.Programs || _dxProgStage != 0) return;
+            if (DxProgIsOwn(r))
+            {
+                DarkDialog.Show(_win, Lang.S("Это сама программа SysWidget — отметить её к удалению нельзя.", "This is SysWidget itself — it cannot be marked for removal."),
+                    Lang.S("Установленные программы", "Installed programs"), MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            r.Checked = !r.Checked;
+            if (_dx != null) _dx.Refilter();
+            DxStatus();
+            DxDetails();
+        }
+
+        void DxProgToggle()
+        {
+            PcRow r = DxSelected();
+            if (r != null) DxProgCheck(r);
+        }
+
         void DxProgUninstall()
         {
             PcRow r = DxSelected();
@@ -134,11 +173,7 @@ namespace SysWidget
                 return;
             }
             // защита от попытки удалить сам виджет
-            string own = AppPaths.AppDir.TrimEnd('\\');
-            string dir = AppCleanup.InstallDirOf(r);
-            if (dir.Length > 0 && (string.Equals(dir, own, StringComparison.OrdinalIgnoreCase)
-                || own.StartsWith(dir + "\\", StringComparison.OrdinalIgnoreCase)
-                || dir.StartsWith(own + "\\", StringComparison.OrdinalIgnoreCase)))
+            if (DxProgIsOwn(r))
             {
                 DarkDialog.Show(_win, Lang.S("Это сама программа SysWidget — удалять её отсюда нельзя.", "This is SysWidget itself — it cannot be removed from here."),
                     Lang.S("Установленные программы", "Installed programs"), MessageBoxButton.OK, MessageBoxImage.Information);
@@ -159,6 +194,7 @@ namespace SysWidget
             _dxLeft = null;
             _dxLeftSnap = null;
             _dxLeftNote = Lang.S("готовлю удаление…", "preparing…");
+            _dxLeftScope = r.Name;
             _dxLeftBusy = true;
             DxMark();
             DxFill();
@@ -171,7 +207,7 @@ namespace SysWidget
                 string err = InstalledApps.Uninstall(target, out proc);
                 if (err != null)
                 {
-                    _dxProgStage = 0; _dxLeftBusy = false; _dxLeftNote = "";
+                    _dxProgStage = 0; _dxLeftBusy = false; _dxLeftNote = ""; _dxLeftScope = "";
                     DxMark(); DxFill();
                     DarkDialog.Show(_win, Lang.S("Не удалось запустить деинсталлятор:\n", "Could not start the uninstaller:\n") + err,
                         Lang.S("Установленные программы", "Installed programs"), MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -191,7 +227,7 @@ namespace SysWidget
                         win.Dispatcher.BeginInvoke(new Action(delegate
                         {
                             if (_dxLeftProg != target) return;
-                            _dxProgStage = 0; _dxLeftBusy = false;
+                            _dxProgStage = 0; _dxLeftBusy = false; _dxLeftScope = "";
                             _dxLeftNote = Lang.S("удаление «", "uninstalling “") + target.Name + Lang.S("» отменено или не завершено", "” was cancelled or not completed");
                             DxMark(); _dxProg = null; DxProgLoad();
                         }));
@@ -215,6 +251,148 @@ namespace SysWidget
                     }));
                 });
             });
+        }
+
+        // ------------------------------------------------------------ пакетное удаление
+
+        /// <summary>
+        /// Удалить несколько отмеченных программ: деинсталляторы запускаются по очереди (у каждого своё окно),
+        /// затем остатки всех удалённых собираются в один общий чек-лист (этап 3).
+        /// </summary>
+        void DxProgUninstallSelected()
+        {
+            if (_dxMode != DxMode.Programs || _dxProgStage != 0) return;
+            var sel = new List<PcRow>();
+            if (_dxProg != null) foreach (PcRow r in _dxProg) if (r.Checked) sel.Add(r);
+            if (sel.Count == 0)
+            {
+                DarkDialog.Show(_win, Lang.S("Ничего не отмечено: поставьте галочки в столбце «Удалить» у нужных программ (или выберите одну и нажмите «Удалить…»).",
+                    "Nothing is ticked: tick the programs in the “Uninstall” column (or select one and press “Uninstall…”)."),
+                    Lang.S("Установленные программы", "Installed programs"), MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            var names = new List<string>();
+            for (int i = 0; i < sel.Count && i < 15; i++) names.Add("• " + sel[i].Name);
+            if (sel.Count > 15) names.Add("…");
+            string msg = Lang.S("Удалить отмеченные программы (", "Remove the selected programs (") + sel.Count + Lang.S(")?\n\n", ")?\n\n")
+                + string.Join("\n", names.ToArray()) + "\n\n"
+                + Lang.S("Штатные деинсталляторы запустятся по очереди: у каждой программы откроется своё окно — пройдите его до конца и закройте, прежде чем начнётся следующая. Отменённые (закрытые без удаления) программы останутся. После удаления виджет найдёт остатки всех удалённых программ и покажет один общий чек-лист — удаление остатков только после вашего подтверждения.",
+                    "The programs' own uninstallers will start one after another: each opens its own window — finish and close it before the next starts. Cancelled uninstallers leave the program in place. Afterwards the widget will find leftovers of all removed programs and show one combined checklist — leftovers are deleted only after your confirmation.");
+            if (DarkDialog.Show(_win, msg, Lang.S("Установленные программы", "Installed programs"), MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+
+            _dxLeft = null;
+            _dxLeftSnap = null;
+            _dxLeftProg = null;
+            _dxLeftScope = "";
+            _dxLeftNote = Lang.S("готовлю удаление…", "preparing…");
+            _dxLeftBusy = true;
+            _dxProgStage = 1;
+            DxMark(); DxFill();
+            Window win = _win;
+            if (win == null) return;
+            ThreadPool.QueueUserWorkItem(delegate { DxProgBatchWork(win, sel); });
+        }
+
+        /// <summary>Строка прогресса пакетного удаления: обновляет подпись в статусе/по центру (из любого потока).</summary>
+        void DxProgNote(Window win, string text)
+        {
+            if (win == null) return;
+            win.Dispatcher.BeginInvoke(new Action(delegate
+            {
+                _dxLeftNote = text;
+                if (_dxMode == DxMode.Programs && _dxProgStage != 0 && _dxProgStage != 3) DxStatus();
+            }));
+        }
+
+        /// <summary>Фоновый поток пакетного удаления: по очереди снимок → деинсталлятор → ожидание → поиск остатков.</summary>
+        void DxProgBatchWork(Window win, List<PcRow> targets)
+        {
+            var combined = new List<LeftoverItem>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var removed = new List<string>();
+            var kept = new List<string>();
+            var failed = new List<string>();
+            int total = targets.Count;
+            for (int i = 0; i < total; i++)
+            {
+                PcRow target = targets[i];
+                string step = " (" + (i + 1).ToString(CultureInfo.InvariantCulture) + " " + Lang.S("из", "of") + " " + total.ToString(CultureInfo.InvariantCulture) + ")";
+                DxProgNote(win, Lang.S("удаление «", "uninstalling “") + target.Name + Lang.S("»", "”") + step
+                    + Lang.S("… дождитесь закрытия окна деинсталлятора", "… wait for the uninstaller window to close"));
+                AppCleanup.Snapshot snap = null;
+                try { snap = AppCleanup.TakeSnapshot(target); } catch { }
+                Process proc = null;
+                string err = null;
+                try { err = InstalledApps.Uninstall(target, out proc); }
+                catch (Exception ex) { err = ex.Message; }
+                if (err != null)
+                {
+                    failed.Add(target.Name + Lang.S(" — не запустился деинсталлятор: ", " — uninstaller did not start: ") + err);
+                    continue;
+                }
+                ActionLog.Add(0, Lang.S("Запущено удаление программы: ", "Uninstall started: ") + target.Name);
+                bool ok = false;
+                try { ok = AppCleanup.WaitUninstaller(target, proc, snap != null ? snap.InstallDir : ""); } catch { }
+                if (!ok) { kept.Add(target.Name); continue; }
+                removed.Add(target.Name);
+                DxProgNote(win, Lang.S("ищу остатки «", "searching leftovers of “") + target.Name + Lang.S("»", "”") + step + "…");
+                List<LeftoverItem> items = null;
+                try { items = AppCleanup.Scan(target, snap); } catch { }
+                if (items == null) continue;
+                foreach (LeftoverItem it in items)
+                {
+                    string key = (it.Kind ?? "") + "|" + (it.Path ?? "") + "|" + (it.Name ?? "");
+                    if (seen.Add(key)) combined.Add(it);
+                }
+            }
+            win.Dispatcher.BeginInvoke(new Action(delegate { DxProgBatchDone(combined, removed, kept, failed, total); }));
+        }
+
+        /// <summary>Итог пакетного удаления: общий чек-лист остатков (этап 3) или возврат к списку с итоговым диалогом.</summary>
+        void DxProgBatchDone(List<LeftoverItem> combined, List<string> removed, List<string> kept, List<string> failed, int total)
+        {
+            if (_win == null) return;
+            _dxLeftBusy = false;
+            var names = new List<string>(removed);
+            names.AddRange(kept);
+            _dxLeftScope = string.Join(", ", names.ToArray());
+            ActionLog.Add(0, Lang.S("Диагностика: пакетное удаление программ — удалено ", "Diagnostics: batch uninstall — removed ") + removed.Count
+                + Lang.S(" из ", " of ") + total + Lang.S(", отменено ", ", cancelled ") + kept.Count + Lang.S(", ошибок ", ", failed ") + failed.Count);
+
+            // пользователь ушёл в другой раздел, пока шли деинсталляторы: просто возвращаем режим в исходное состояние
+            if (_dxMode != DxMode.Programs || _dxProgStage != 1)
+            {
+                _dxProgStage = 0;
+                _dxLeft = null; _dxLeftSnap = null; _dxLeftProg = null; _dxLeftScope = "";
+                _dxLeftNote = "";
+                _dxProg = null;
+                return;
+            }
+
+            string summary = Lang.S("Удалено программ: ", "Programs removed: ") + removed.Count + Lang.S(" из ", " of ") + total + ".";
+            if (kept.Count > 0) summary += "\n" + Lang.S("Отменено (деинсталлятор закрыт без удаления): ", "Cancelled (uninstaller closed without removing): ") + string.Join(", ", kept.ToArray());
+            if (failed.Count > 0) summary += "\n" + Lang.S("Не удалось: ", "Failed: ") + string.Join("; ", failed.ToArray());
+
+            if (combined.Count > 0)
+            {
+                _dxLeft = combined;
+                _dxLeftProg = null;
+                _dxLeftNote = "";
+                _dxProgStage = 3;
+                DxMark(); DxFill();
+                DarkDialog.Show(_win, summary + "\n\n" + Lang.S("Найдены остатки удалённых программ — отметьте нужное в чек-листе и нажмите «Удалить отмеченное».",
+                    "Leftovers of the removed programs were found — tick what you need in the checklist and press “Delete selected”."),
+                    Lang.S("Удаление программ", "Uninstalling programs"), MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                _dxLeft = null;
+                _dxProgStage = 0;
+                _dxLeftNote = Lang.S("удалено программ: ", "programs removed: ") + removed.Count + Lang.S(" из ", " of ") + total;
+                DxMark(); _dxProg = null; DxProgLoad();
+                DarkDialog.Show(_win, summary + (removed.Count > 0 ? "\n\n" + Lang.S("Остатков не найдено.", "No leftovers found.") : ""),
+                    Lang.S("Удаление программ", "Uninstalling programs"), MessageBoxButton.OK, MessageBoxImage.Information);
+            }
         }
 
         /// <summary>Удалить отмеченные в чек-листе остатки.</summary>
@@ -244,7 +422,7 @@ namespace SysWidget
             _dxProgStage = 4;
             _dxLeftNote = Lang.S("удаляю…", "deleting…");
             DxMark(); DxFill();
-            string progName = _dxLeftProg != null ? _dxLeftProg.Name : "";
+            string progName = _dxLeftScope.Length > 0 ? _dxLeftScope : (_dxLeftProg != null ? _dxLeftProg.Name : "");
             var win = _win;
             Action<string> progress = delegate(string note)
             {
@@ -282,7 +460,7 @@ namespace SysWidget
                         Lang.S("Удаление остатков", "Delete leftovers"), MessageBoxButton.OK, MessageBoxImage.Information);
                 }
                 _dxProgStage = 0;
-                _dxLeft = null; _dxLeftSnap = null; _dxLeftProg = null;
+                _dxLeft = null; _dxLeftSnap = null; _dxLeftProg = null; _dxLeftScope = "";
                 DxMark(); _dxProg = null; DxProgLoad();
             });
         }
@@ -292,7 +470,7 @@ namespace SysWidget
         {
             if (_dxProgStage != 3) return;
             _dxProgStage = 0;
-            _dxLeft = null; _dxLeftSnap = null; _dxLeftProg = null;
+            _dxLeft = null; _dxLeftSnap = null; _dxLeftProg = null; _dxLeftScope = "";
             _dxLeftNote = Lang.S("остатки оставлены", "leftovers kept");
             DxMark(); _dxProg = null; DxProgLoad();
         }
@@ -335,7 +513,7 @@ namespace SysWidget
             if (folder.Length > 0) DetLine(_dxDetR, Lang.S("Папка", "Folder"), DxClip(folder, 200), cLabel);
             if (r.Ms > 0) DetLine(_dxDetR, Lang.S("Размер", "Size"), DiskMap.Fmt((long)r.Ms), cLabel);
             if (r.Hint.Length > 0) DetLine(_dxDetR, Lang.S("Сайт", "Web"), DxClip(r.Hint, 160), cMid);
-            DetLine(_dxDetR, Lang.S("Что сделать", "What to do"), Lang.S("«Удалить…» запускает штатный деинсталлятор программы, затем находит и предлагает удалить остатки.", "“Uninstall…” starts the program's own uninstaller, then finds and offers to delete leftovers."), cAccent);
+            DetLine(_dxDetR, Lang.S("Что сделать", "What to do"), Lang.S("«Удалить…» запускает штатный деинсталлятор программы, затем находит и предлагает удалить остатки. Для нескольких программ: галочка в столбце «Удалить» (двойной щелчок по строке — то же) и кнопка «Удалить отмеченные».", "“Uninstall…” starts the program's own uninstaller, then finds and offers to delete leftovers. For several programs: the tick in the “Uninstall” column (a double-click on the row does the same) and the “Uninstall selected” button."), cAccent);
         }
 
         void DxLeftDetails(PcRow r)

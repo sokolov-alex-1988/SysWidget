@@ -119,9 +119,9 @@ namespace SysWidget
             "Состояние физических дисков, свободное место с прогнозом, ошибки диска и точки восстановления. Откройте, чтобы заранее заметить умирающий диск.",
             "Самые большие папки и файлы системного диска. Откройте, когда не хватает места: нажмите «Сканировать диск».",
             "Что подключено сейчас, устройства с ошибками и история USB-накопителей. Откройте, если устройство не определяется или нужно узнать, что подключали.",
-            "Что устарело на компьютере: обновления Windows, необязательные драйверы и программы (через winget). Обновления Windows ставит кнопка «Установить Windows» или Центр обновления; программу можно обновить кнопкой «Обновить программу».",
+            "Что устарело на компьютере: обновления Windows, необязательные драйверы и программы (через winget). Обновления Windows ставит кнопка «Установить Windows» или Центр обновления; выбранный необязательный драйвер — кнопка «Установить драйвер»; программу — кнопка «Обновить программу».",
             "Безопасная очистка мусора: временные файлы, отчёты об ошибках, кэши значков, эскизов и браузеров; корзина — отдельная галочка (по умолчанию выключена). Сначала считается, сколько можно освободить; удаляется только по кнопке «Очистить» и после подтверждения. «Загрузки», пароли и закладки не затрагиваются; история и куки браузеров — отдельная галочка (по умолчанию выключена), удаляются безвозвратно и только у закрытых браузеров.",
-            "Список установленных программ: версия, издатель, размер, дата установки. Кнопка «Удалить…» запускает штатный деинсталлятор, затем находит остатки (папки данных и кэшей, реестр, ярлыки, службы, задачи, брандмауэр) — удаление только после подтверждения в чек-листе.",
+            "Список установленных программ: версия, издатель, размер, дата установки. Кнопка «Удалить…» запускает штатный деинсталлятор, затем находит остатки (папки данных и кэшей, реестр, ярлыки, службы, задачи, брандмауэр) — удаление только после подтверждения в чек-листе. Для нескольких программ: отметьте их галочками в столбце «Удалить» и нажмите «Удалить отмеченные» — деинсталляторы запустятся по очереди, остатки всех удалённых соберутся в один общий чек-лист.",
             "Сводка «всё ли в порядке»: обновления, свободное место, состояние дисков, автозагрузка, ошибки системы за сутки, время работы, утечки памяти, ожидает перезагрузки, защита (брандмауэр и антивирус), температура процессора и батарея. Двойной щелчок по строке открывает раздел, который отвечает за проверку."
         };
         static readonly string[] DxDescEn =
@@ -138,9 +138,9 @@ namespace SysWidget
             "Physical disk health, free space with a forecast, disk errors and restore points. Open it to spot a dying disk in advance.",
             "The biggest folders and files of the system drive. Open it when space runs out: press “Scan drive”.",
             "What is connected now, devices with errors and the history of USB drives. Open it when a device is not recognised or to see what was connected.",
-            "What is out of date on the PC: Windows updates, optional drivers and apps (via winget). Windows updates are installed by the “Install Windows” button or Windows Update; an app can be updated with “Update app”.",
+            "What is out of date on the PC: Windows updates, optional drivers and apps (via winget). Windows updates are installed by the “Install Windows” button or Windows Update; the selected optional driver with “Install driver”; an app with “Update app”.",
             "Safe junk cleanup: temp files, error reports, icon, thumbnail and browser caches; the Recycle Bin is a separate tick (off by default). It first counts what can be freed; files are deleted only by the “Clean” button after confirmation. Downloads, passwords and bookmarks are untouched; browser history and cookies are a separate tick (off by default), deleted permanently and only for closed browsers.",
-            "Installed programs: version, publisher, size, install date. The “Uninstall…” button starts the program's own uninstaller, then finds leftovers (data and cache folders, registry, shortcuts, services, tasks, firewall) — deletion only after you confirm the checklist.",
+            "Installed programs: version, publisher, size, install date. The “Uninstall…” button starts the program's own uninstaller, then finds leftovers (data and cache folders, registry, shortcuts, services, tasks, firewall) — deletion only after you confirm the checklist. For several programs: tick them in the “Uninstall” column and press “Uninstall selected” — uninstallers run one after another, leftovers of all removed programs go into one combined checklist.",
             "The “is everything OK” summary: updates, free space, disk health, startup items, system errors in 24 h, uptime, memory leaks, restart pending, protection (firewall and antivirus), CPU temperature and battery. Double-click a row to open the section that owns the check."
         };
         readonly List<UIElement> _dxEventsOnly = new List<UIElement>();
@@ -268,6 +268,10 @@ namespace SysWidget
             rowTools.Children.Add(lb); _dxUpdOnly.Add(lb);
             lb = PillBtn(Lang.S("Установить Windows", "Install Windows"), delegate { DxUpdInstallWin(); }, out t);
             rowTools.Children.Add(lb); _dxUpdOnly.Add(lb);
+            lb = PillBtn(Lang.S("Установить драйвер", "Install driver"), delegate { DxUpdInstallDriver(); }, out t);
+            lb.ToolTip = Theme.Tip(Lang.S("Устанавливает выбранный необязательный драйвер из Центра обновления Windows. Ставьте, только если с устройством есть проблема: такие драйверы часто старые или универсальные.",
+                "Installs the selected optional driver from Windows Update. Install it only if the device has a problem: such drivers are often old or generic."));
+            rowTools.Children.Add(lb); _dxUpdOnly.Add(lb);
             lb = PillBtn(Lang.S("Очистить", "Clean"), delegate { DxCleanRun(); }, out t);
             rowTools.Children.Add(lb); _dxCleanOnly.Add(lb);
             lb = PillBtn(Lang.S("Глубокая очистка…", "Deep cleanup…"), delegate { DxDeepRun(); }, out t);
@@ -283,6 +287,10 @@ namespace SysWidget
             lb = PillBtn(Lang.S("Открыть отчёт", "Open report"), delegate { DxBoxOpenFile(); }, out t);
             rowTools.Children.Add(lb); _dxBoxOnly.Add(lb);
             lb = PillBtn(Lang.S("Удалить…", "Uninstall…"), delegate { DxProgUninstall(); }, out t);
+            rowTools.Children.Add(lb); _dxProgOnly.Add(lb);
+            lb = PillBtn(Lang.S("Удалить отмеченные", "Uninstall selected"), delegate { DxProgUninstallSelected(); }, out t);
+            lb.ToolTip = Theme.Tip(Lang.S("Удаляет несколько программ: отметьте их галочками в столбце «Удалить». Деинсталляторы запускаются по очереди, остатки всех удалённых собираются в один чек-лист.",
+                "Removes several programs: tick them in the “Uninstall” column. Uninstallers run one after another, leftovers of all removed programs go into one checklist."));
             rowTools.Children.Add(lb); _dxProgOnly.Add(lb);
             lb = PillBtn(Lang.S("Открыть папку", "Open folder"), delegate { DxProgFolder(); }, out t);
             rowTools.Children.Add(lb); _dxProgOnly.Add(lb);
@@ -311,7 +319,7 @@ namespace SysWidget
             _dx.Include = DxInclude;
             _dx.SelectionChanged += delegate { DxDetails(); };
             _dx.CheckToggled += delegate(object o) { DxCleanCheck(o); };
-            _dx.RowActivated += delegate(object o) { if (_dxMode == DxMode.Fixes) DxFixRun(); else if (_dxMode == DxMode.Updates) DxUpdApp(); else if (_dxMode == DxMode.Cleanup) DxCleanToggle(); else if (_dxMode == DxMode.Programs && _dxProgStage == 3) DxLeftToggle(); else if (_dxMode == DxMode.Health) DxHealthOpen(o); };
+            _dx.RowActivated += delegate(object o) { if (_dxMode == DxMode.Fixes) DxFixRun(); else if (_dxMode == DxMode.Updates) DxUpdRowActivate(); else if (_dxMode == DxMode.Cleanup) DxCleanToggle(); else if (_dxMode == DxMode.Programs && _dxProgStage == 3) DxLeftToggle(); else if (_dxMode == DxMode.Programs && _dxProgStage == 0) DxProgToggle(); else if (_dxMode == DxMode.Health) DxHealthOpen(o); };
             _dxEmpty = Small(11, cMid);
             _dxEmpty.HorizontalAlignment = HorizontalAlignment.Center;
             _dxEmpty.VerticalAlignment = VerticalAlignment.Top;

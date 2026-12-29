@@ -1,5 +1,23 @@
 # Changelog / История изменений
 
+## 2.0.13 — 2026-12-29
+
+**RU**
+- **Пакетное удаление программ**: в «Диагностика → Программы» появился столбец «Удалить» с галочками и кнопка «Удалить отмеченные» (двойной щелчок по строке тоже ставит/снимает галочку). Деинсталляторы отмеченных программ запускаются по очереди, после чего остатки всех удалённых программ собираются в один общий чек-лист (удаление — только после подтверждения, как и раньше). В итоге показывается, сколько программ удалено, отменено и не удалось удалить. Одиночное «Удалить…» осталось без изменений.
+- **Ход удаления без дублей**: сообщение с названием удаляемой программы теперь показывается только по центру списка; описание под вкладками, строка состояния и нижняя подсказка его больше не повторяют.
+
+**EN**
+- **Batch uninstall**: Diagnostics → Apps now has an “Uninstall” tick column and an “Uninstall selected” button (double-clicking a row also toggles the tick). Uninstallers of the ticked programs run one after another, then leftovers of all removed programs are collected into one combined checklist (deleted only after confirmation, as before). A summary shows how many programs were removed, cancelled or failed. The single “Uninstall…” flow is unchanged.
+- **No duplicate progress text**: the message with the name of the program being removed is shown only in the centre of the list; the description under the tabs, the status bar and the bottom hint no longer repeat it.
+
+## 2.0.12 — 2026-12-29
+
+**RU**
+- **Необязательные драйверы Windows**: в «Диагностика → Обновления» выбранный драйвер из строк «Драйвер (необязательный)» теперь можно установить прямо из виджета — кнопка «Установить драйвер» (или двойной щелчок по строке) с предупреждением и подтверждением; ставится один выбранный драйвер через Центр обновления Windows, компьютер сам не перезагружается. Раньше такие строки были только для справки.
+
+**EN**
+- **Optional Windows drivers**: in Diagnostics → Updates the selected “Driver (optional)” row can now be installed right from the widget — the “Install driver” button (or double-clicking the row) with a warning and confirmation; only that one driver is installed through Windows Update and the PC does not restart by itself. Previously such rows were informational only.
+
 ## 2.0.11 — 2026-12-29
 
 **RU**

@@ -25,7 +25,7 @@ The script downloads the latest release, verifies its SHA-256, unpacks to `%LOCA
 
 ### Manually / portable
 
-1. Download `SysWidget-2.0.11-portable.zip` from Releases.
+1. Download `SysWidget-2.0.13-portable.zip` from Releases.
 2. Unpack into any writable folder (not `Program Files`).
 3. Run `SysWidget.exe`. If SmartScreen appears, choose “More info” → “Run anyway” (the file is not code-signed).
 4. To keep settings next to the exe (USB stick), create an empty `portable.flag` file beside it.
@@ -105,10 +105,10 @@ Disks:
 - **Disk cleanup** — counts first, deletes after confirmation. Safe categories: temp files, error reports, icon/thumbnail/shader/browser caches. Opt-in irreversible categories (off by default): browser history and cookies; recent documents and paths; Jump Lists; clipboard; recent programs list; Recycle Bin. “Deep cleanup…” handles WinSxS component store, old restore points and Windows.old after confirmation. **Shredder** permanently deletes selected files (random-data overwrite, rename, delete; protects system locations and SysWidget's own files).
 
 Updates:
-- **Updates** — Windows updates, optional drivers and apps via winget with download sizes; “Update all”, “Install Windows”. Search/install progress is shown only in the centre pill.
+- **Updates** — Windows updates, optional drivers and apps via winget with download sizes; “Update all”, “Install Windows”, “Install driver” (installs the selected “Driver (optional)” row through Windows Update after confirmation, no automatic restart). Search/install progress is shown only in the centre pill.
 
 Apps:
-- **Installed programs** — version, publisher, size; runs the program's own uninstaller and finds leftovers.
+- **Installed programs** — version, publisher, size; runs the program's own uninstaller and finds leftovers. Batch uninstall: tick programs in the “Uninstall” column and press “Uninstall selected” (double-clicking a row also toggles the tick) — uninstallers run one after another and leftovers of all removed programs are collected into one combined checklist.
 
 Drivers:
 - **Drivers** — signature check, view only.

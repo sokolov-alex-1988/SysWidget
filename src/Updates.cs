@@ -290,15 +290,29 @@ namespace SysWidget
         /// </summary>
         public static void InstallWindows(Action<InstallResult> done)
         {
+            InstallStart("IsInstalled=0 and IsHidden=0 and Type='Software'", null, "install windows updates", done);
+        }
+
+        /// <summary>
+        /// Скачать и установить один необязательный драйвер из списка (по точному названию строки) через Windows Update Agent.
+        /// Остальные драйверы не трогает; после установки список перепроверяется сам.
+        /// </summary>
+        public static void InstallDriver(string title, Action<InstallResult> done)
+        {
+            InstallStart("IsInstalled=0 and IsHidden=0 and Type='Driver'", title, "install windows driver", done);
+        }
+
+        static void InstallStart(string search, string driverTitle, string logTag, Action<InstallResult> done)
+        {
             if (Busy || Installing) return;
             Installing = true;
             System.Threading.ThreadPool.QueueUserWorkItem(delegate
             {
                 var res = new InstallResult();
-                try { InstallWindowsCore(res); }
+                try { InstallCore(search, driverTitle, res); }
                 catch (Exception ex)
                 {
-                    ErrorLog.Write("install windows updates", ex);
+                    ErrorLog.Write(logTag, ex);
                     res.Error = ex.Message.Trim();
                 }
                 finally { Installing = false; }
@@ -308,25 +322,37 @@ namespace SysWidget
             });
         }
 
-        static void InstallWindowsCore(InstallResult res)
+        /// <summary>driverTitle == null — все программные обновления; иначе только драйвер с этим названием.</summary>
+        static void InstallCore(string search, string driverTitle, InstallResult res)
         {
             Type t = Type.GetTypeFromProgID("Microsoft.Update.Session");
             if (t == null) { res.Error = Lang.S("Windows Update Agent недоступен", "Windows Update Agent unavailable"); return; }
             dynamic session = Activator.CreateInstance(t);
             dynamic searcher = session.CreateUpdateSearcher();
-            dynamic found = searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'");
+            dynamic found = searcher.Search(search);
             Type ct = Type.GetTypeFromProgID("Microsoft.Update.UpdateColl");
             dynamic pick = Activator.CreateInstance(ct);
             int n = found.Updates.Count;
+            bool matched = false;
             for (int i = 0; i < n; i++)
             {
                 dynamic u = found.Updates.Item(i);
                 string title = (string)u.Title;
+                if (driverTitle != null && !string.Equals(title, driverTitle, StringComparison.Ordinal)) continue;
+                matched = true;
                 bool needInput = false;
                 try { needInput = (bool)u.InstallationBehavior.CanRequestUserInput; } catch { }
                 if (needInput) { res.Lines.Add(Lang.S("пропущено, нужно ваше участие: ", "skipped, needs your input: ") + title); continue; }
                 try { if (!(bool)u.EulaAccepted) u.AcceptEula(); } catch { }
                 pick.Add(u);
+                if (driverTitle != null) break;
+            }
+            if (driverTitle != null && (int)pick.Count == 0)
+            {
+                res.Error = matched
+                    ? Lang.S("драйвер требует подтверждения в Центре обновления Windows — установите его там («Дополнительные параметры → Необязательные обновления»)", "the driver needs confirmation in Windows Update — install it there (“Advanced options → Optional updates”)")
+                    : Lang.S("необязательный драйвер не найден в списке обновлений Windows (возможно, уже установлен) — нажмите «Обновить»", "the optional driver was not found in Windows Update (it may already be installed) — press Refresh");
+                return;
             }
             if ((int)pick.Count == 0) return;
 

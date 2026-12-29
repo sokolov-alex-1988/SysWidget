@@ -258,6 +258,7 @@ namespace SysWidget
             PcRow r = o as PcRow;
             if (r == null) return;
             if (_dxMode == DxMode.Programs && _dxProgStage == 3) { DxLeftCheck(r); return; }
+            if (_dxMode == DxMode.Programs && _dxProgStage == 0) { DxProgCheck(r); return; }
             if (_dxMode != DxMode.Cleanup) return;
             if (r.Path == "deep") { DxDeepToggle(r); return; }
             if (r.Count < 0 || r.Count >= DiskCleaner.Categories.Length) return;
@@ -401,6 +402,59 @@ namespace SysWidget
         }
 
         /// <summary>Установить обновления Windows прямо из виджета: с подтверждением, без драйверов и без автоперезагрузки.</summary>
+        /// <summary>Двойной щелчок в «Обновлениях»: строка «Программа» — обновить, «Драйвер» — установить, остальное — подсказка.</summary>
+        void DxUpdRowActivate()
+        {
+            PcRow r = DxSelected();
+            if (r != null && r.Log == "drv") { DxUpdInstallDriver(); return; }
+            DxUpdApp();
+        }
+
+        /// <summary>Установить выбранный необязательный драйвер из Центра обновления Windows (с подтверждением, без автоперезагрузки).</summary>
+        void DxUpdInstallDriver()
+        {
+            if (Updates.Installing || Updates.Busy)
+            {
+                DarkDialog.Show(_win, Lang.S("Подождите: сейчас идёт проверка или установка обновлений.", "Please wait: updates are being checked or installed right now."), DxCaption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            PcRow r = DxSelected();
+            if (r == null || r.Log != "drv")
+            {
+                DarkDialog.Show(_win, Lang.S("Выберите драйвер в списке: устанавливаются только строки «Драйвер (необязательный)».", "Select a driver in the list: only “Driver (optional)” rows can be installed."), DxCaption, MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (DarkDialog.Show(_win,
+                Lang.S("Установить необязательный драйвер?\n\n", "Install the optional driver?\n\n") + r.Name + "\n\n"
+                + Lang.S("Необязательные драйверы Центра обновления Windows часто старые или универсальные — ставьте, только если с устройством есть проблема. После установки может понадобиться перезагрузка; компьютер сам не перезагрузится. Если станет хуже, драйвер можно откатить в Диспетчере устройств.",
+                    "Optional Windows Update drivers are often old or generic — install one only if the device has a problem. A restart may be needed afterwards; the computer will not restart by itself. If things get worse, roll the driver back in Device Manager."),
+                DxCaption, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            string driver = r.Name;
+            ActionLog.Add(0, Lang.S("Диагностика: запущена установка драйвера ", "Diagnostics: driver installation started: ") + driver);
+            Window owner = _win;
+            Updates.InstallDriver(driver, delegate(Updates.InstallResult res)
+            {
+                ActionLog.Add(0, Lang.S("Диагностика: драйвер ", "Diagnostics: driver ") + driver
+                    + (res.Installed > 0 ? Lang.S(" — установлен", " — installed") : Lang.S(" — не установлен", " — not installed"))
+                    + (res.Error.Length > 0 ? " (" + res.Error + ")" : ""));
+                if (owner == null) return;
+                owner.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (_win == null) return;
+                    string msg = res.Installed > 0
+                        ? Lang.S("Драйвер установлен: ", "Driver installed: ") + driver + "."
+                          + (res.RebootRequired ? "\n\n" + Lang.S("Для завершения нужна перезагрузка Windows.", "Windows needs a restart to finish.") : "")
+                        : res.Error.Length > 0
+                            ? Lang.S("Установка не удалась: ", "Installation failed: ") + res.Error
+                            : Lang.S("Драйвер не установлен (возможно, уже не нужен).", "The driver was not installed (it may no longer be needed).");
+                    for (int i = 0; i < res.Lines.Count && i < 8; i++) msg += (i == 0 ? "\n\n" : "\n") + res.Lines[i];
+                    DarkDialog.Show(_win, msg, DxCaption, MessageBoxButton.OK, res.Failed > 0 || res.Error.Length > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
+                    if (_dx != null && _dxMode == DxMode.Updates) { DxUpdCheck(true); DxStatus(); }
+                }));
+            });
+            DxStatus();
+        }
+
         void DxUpdInstallWin()
         {
             if (Updates.Installing || Updates.Busy)
@@ -411,13 +465,13 @@ namespace SysWidget
             int w = Updates.WinTitles.Count;
             if (w == 0)
             {
-                DarkDialog.Show(_win, Lang.S("Обновлений Windows нет (или проверка ещё не закончилась). Необязательные драйверы отсюда не ставятся.", "There are no Windows updates (or the check has not finished yet). Optional drivers are not installed from here."), DxCaption, MessageBoxButton.OK, MessageBoxImage.Information);
+                DarkDialog.Show(_win, Lang.S("Обновлений Windows нет (или проверка ещё не закончилась). Необязательные драйверы ставятся отдельно — кнопкой «Установить драйвер».", "There are no Windows updates (or the check has not finished yet). Optional drivers are installed separately with the “Install driver” button."), DxCaption, MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             long size = 0;
             foreach (long x in Updates.WinSizes) size += x;
             if (DarkDialog.Show(_win, Lang.S("Установить обновления Windows (", "Install Windows updates (") + w + ")" + (size > 0 ? Lang.S(", около ", ", about ") + DiskMap.Fmt(size) : "") + "?\n\n"
-                + Lang.S("Это может занять десятки минут, нужен интернет. После установки Windows может потребовать перезагрузку: компьютер сам не перезагрузится. Не выключайте компьютер до конца. Необязательные драйверы не ставятся.", "This may take tens of minutes and needs the internet. Windows may ask for a restart afterwards: the computer will not restart by itself. Do not turn the computer off until it is done. Optional drivers are not installed."),
+                + Lang.S("Это может занять десятки минут, нужен интернет. После установки Windows может потребовать перезагрузку: компьютер сам не перезагрузится. Не выключайте компьютер до конца. Необязательные драйверы ставятся отдельно — кнопкой «Установить драйвер».", "This may take tens of minutes and needs the internet. Windows may ask for a restart afterwards: the computer will not restart by itself. Do not turn the computer off until it is done. Optional drivers are installed separately with the “Install driver” button."),
                 DxCaption, MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
             ActionLog.Add(0, Lang.S("Диагностика: запущена установка обновлений Windows (", "Diagnostics: Windows updates installation started (") + w + ")");
             Window owner = _win;
@@ -452,7 +506,7 @@ namespace SysWidget
             }
             string msg = "";
             if (a > 0) msg += Lang.S("Программы (", "Apps (") + a + Lang.S("): все будут обновлены через winget в видимом окне; оно может запросить подтверждение (UAC).", "): all will be updated through winget in a visible window; it may ask for confirmation (UAC).");
-            if (w > 0) msg += (msg.Length > 0 ? "\n\n" : "") + "Windows (" + w + Lang.S("): их ставит Центр обновления Windows — он откроется следом. Необязательные драйверы не входят.", "): installed by Windows Update, which will open next. Optional drivers are not included.");
+            if (w > 0) msg += (msg.Length > 0 ? "\n\n" : "") + "Windows (" + w + Lang.S("): их ставит Центр обновления Windows — он откроется следом. Необязательные драйверы не входят — их ставит «Установить драйвер».", "): installed by Windows Update, which will open next. Optional drivers are not included — use “Install driver” for them.");
             if (DarkDialog.Show(_win, Lang.S("Обновить всё?\n\n", "Update everything?\n\n") + msg, DxCaption, MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
             if (a > 0) Updates.UpgradeAll();
             if (w > 0) Updates.OpenWindowsUpdate();
@@ -697,22 +751,17 @@ namespace SysWidget
                 }
                 else if (_dxProgStage != 0)
                 {
-                    // удаление/поиск остатков/очистка: сообщение крупно по центру и в строке описания
-                    s = _dxLeftNote;
-                    if (_dxDesc != null)
-                    {
-                        _dxDesc.Text = (_dxProgStage == 2 ? "⏳ " : "") + _dxLeftNote;
-                        _dxDesc.Foreground = Theme.B(cAccent);
-                    }
-                    hint = _dxProgStage == 2
-                        ? Lang.S("Идёт поиск остатков на диске и в реестре — это занимает несколько секунд", "Searching for leftovers on disk and in the registry — this takes a few seconds")
-                        : Lang.S("Не закрывайте окно до завершения", "Do not close the window until it finishes");
+                    // удаление/поиск остатков/очистка: сообщение с названием программы — только крупно по центру;
+                    // описание под вкладками обычное, строка состояния и подсказка его не дублируют
+                    if (_dxDesc != null) { _dxDesc.Text = Lang.S(DxDescRu[14], DxDescEn[14]); _dxDesc.Foreground = Theme.B(cMid); }
+                    s = "";
+                    hint = "";
                 }
                 else
                 {
                     s = _dxLeftNote.Length > 0 ? _dxLeftNote : DxProgStatus();
-                    hint = Lang.S("«Удалить…» запускает штатный деинсталлятор, затем находит остатки; удаление — только после подтверждения в чек-листе",
-                                 "“Uninstall…” starts the program's own uninstaller, then finds leftovers; deletion only after you confirm the checklist");
+                    hint = Lang.S("«Удалить…» убирает выбранную программу, галочки в столбце «Удалить» + «Удалить отмеченные» — несколько (деинсталляторы запускаются по очереди); остатки удаляются только после подтверждения в чек-листе",
+                                 "“Uninstall…” removes the selected program; ticks in the “Uninstall” column + “Uninstall selected” remove several (uninstallers run one after another); leftovers are deleted only after you confirm the checklist");
                     if (_dxDesc != null) { _dxDesc.Text = Lang.S(DxDescRu[14], DxDescEn[14]); _dxDesc.Foreground = Theme.B(cMid); }
                 }
             }
@@ -738,7 +787,7 @@ namespace SysWidget
                     _dxDesc.Text = Lang.S(DxDescRu[12], DxDescEn[12]);
                     _dxDesc.Foreground = Theme.B(cMid);
                 }
-                hint = Lang.S("Windows — кнопкой «Установить Windows» или в Центре обновления; программы — через winget в видимом окне", "Windows — with “Install Windows” or in Windows Update; apps — through winget in a visible window");
+                hint = Lang.S("Windows — кнопкой «Установить Windows» или в Центре обновления; драйвер — «Установить драйвер» (или в Центре обновления); программы — через winget в видимом окне", "Windows — with “Install Windows” or in Windows Update; a driver — with “Install driver” (or in Windows Update); apps — through winget in a visible window");
             }
             else if (_dxMode == DxMode.Health)
             {
@@ -765,6 +814,7 @@ namespace SysWidget
                 else if (_dxMode == DxMode.Programs) m = _dxProgStage == 3
                     ? Lang.S("Остатков не найдено — программа удалена чисто. Нажмите «Оставить», чтобы вернуться к списку программ.", "No leftovers found — the program was removed cleanly. Press “Keep” to return to the program list.")
                     : _dxProgStage == 0 ? Lang.S("Список программ пуст.", "The program list is empty.")
+                    : _dxProgStage == 1 ? _dxLeftNote
                     : _dxLeftNote + "\n\n" + (_dxProgStage == 2
                         ? Lang.S("⏳ Проверяю папки данных, реестр, ярлыки, службы и задачи — это занимает несколько секунд.", "⏳ Checking data folders, registry, shortcuts, services and tasks — this takes a few seconds.")
                         : Lang.S("Идёт удаление — дождитесь завершения.", "Deleting — please wait until it finishes."));
@@ -796,7 +846,7 @@ namespace SysWidget
                         ? Lang.S("галочка в столбце «Удалить» включает или исключает позицию (двойной щелчок по строке — то же)", "the tick in the “Delete” column includes or excludes an item (a double-click on the row does the same)")
                         : Lang.S("выберите программу: справа сведения; «Удалить…» запускает её деинсталлятор и поиск остатков", "select a program: details on the right; “Uninstall…” starts its uninstaller and finds leftovers"))
                     : _dxMode == DxMode.Cleanup ? Lang.S("галочка в столбце «В очистку» включает или исключает категорию (двойной щелчок по строке — то же)", "the tick in the “Include” column includes or excludes a category (a double-click on the row does the same)")
-                    : _dxMode == DxMode.Updates ? Lang.S("выберите строку — справа что делать; программу можно обновить кнопкой «Обновить программу»", "select a row — what to do on the right; an app can be updated with “Update app”")
+                    : _dxMode == DxMode.Updates ? Lang.S("выберите строку — справа что делать; программу — «Обновить программу», необязательный драйвер — «Установить драйвер»", "select a row — what to do on the right; an app with “Update app”, an optional driver with “Install driver”")
                     : _dxMode == DxMode.Health ? Lang.S("выберите проверку: справа — что она показывает и что сделать; двойной щелчок — открыть раздел", "select a check: on the right — what it shows and what to do; double-click a row to open its section")
                     : Lang.S("выберите устройство — справа идентификатор и подсказка", "select a device — ID and a hint on the right");
                 DetLine(_dxDetL, Lang.S("Сведения", "Details"), tip, cMid);
@@ -869,7 +919,7 @@ namespace SysWidget
                 if (r.Ms > 0) DetLine(_dxDetL, Lang.S("Размер загрузки", "Download size"), DiskMap.Fmt((long)r.Ms), cLabel);
                 DetLine(_dxDetL, Lang.S("Проверено", "Checked"), DxTime(r.Time), cMid);
                 string todo = r.Log == "win" ? Lang.S("Нажмите «Установить Windows» или установите в Центре обновления Windows (кнопка «Центр обновления»).", "Press “Install Windows” or install it in Windows Update (the “Windows Update” button).")
-                    : r.Log == "drv" ? Lang.S("Необязательный драйвер: Центр обновления прячет его в «Дополнительные параметры → Необязательные обновления». Ставьте, только если есть проблема с устройством.", "An optional driver: Windows Update hides it under “Advanced options → Optional updates”. Install it only if the device has a problem.")
+                    : r.Log == "drv" ? Lang.S("Нажмите «Установить драйвер» (или дважды щёлкните по строке) — или поставьте вручную в Центре обновления: «Дополнительные параметры → Необязательные обновления». Ставьте, только если есть проблема с устройством.", "Press “Install driver” (or double-click the row) — or install it manually in Windows Update: “Advanced options → Optional updates”. Install it only if the device has a problem.")
                     : r.Log == "app" ? Lang.S("Нажмите «Обновить программу» или дважды щёлкните по строке: откроется окно winget.", "Press “Update app” or double-click the row: a winget window will open.")
                     : Lang.S("Проверка не удалась. Нажмите «Обновить», чтобы повторить.", "The check failed. Press “Refresh” to try again.");
                 DetLine(_dxDetR, Lang.S("Что сделать", "What to do"), todo, cAccent);
