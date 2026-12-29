@@ -273,34 +273,35 @@ namespace SysWidget
             root.Children.Add(load);
 
             TextBlock vl;
-            FrameworkElement vram = MeterLine(Lang.S("Видеопамять", "VRAM"), 90, 90, out vl, out _gpuVramMeter, out _gpuVramVal);
+            FrameworkElement vram = MeterLine(Lang.S("Видеопамять", "VRAM"), 110, 90, out vl, out _gpuVramMeter, out _gpuVramVal);
             vram.Margin = new Thickness(0, 4, 0, 2);
             _gpuVramLine = vram;
             root.Children.Add(vram);
 
             TextBlock fl;
-            FrameworkElement free = MeterLine(Lang.S("Свободно", "Free"), 90, 90, out fl, out _gpuFreeMeter, out _gpuFreeVal);
+            FrameworkElement free = MeterLine(Lang.S("Свободно", "Free"), 110, 90, out fl, out _gpuFreeMeter, out _gpuFreeVal);
             _gpuFreeLine = free;
             root.Children.Add(free);
 
-            // вендорские счётчики ГП (NVML у NVIDIA, ADL у AMD): строки появляются, когда карта их отдаёт
+            // вендорские счётчики ГП (NVML у NVIDIA, ADL у AMD, WDDM): строки появляются, когда карта их отдаёт;
+            // подпись шире (110), чтобы «Частота памяти» влезала целиком
             TextBlock tpl, ckl, mkl, fnl;
-            _gpuTempLine = MeterLine(Lang.S("Температура", "Temperature"), 90, 90, out tpl, out _gpuTempMeter, out _gpuTempVal);
+            _gpuTempLine = MeterLine(Lang.S("Температура", "Temperature"), 110, 90, out tpl, out _gpuTempMeter, out _gpuTempVal);
             _gpuTempLine.Margin = new Thickness(0, 4, 0, 1);
             _gpuTempLine.Visibility = Visibility.Collapsed;
             root.Children.Add(_gpuTempLine);
 
-            _gpuCoreLine = MeterLine(Lang.S("Частота ядра", "Core clock"), 90, 90, out ckl, out _gpuCoreMeter, out _gpuCoreVal);
+            _gpuCoreLine = MeterLine(Lang.S("Частота ядра", "Core clock"), 110, 90, out ckl, out _gpuCoreMeter, out _gpuCoreVal);
             _gpuCoreLine.Margin = new Thickness(0, 1, 0, 1);
             _gpuCoreLine.Visibility = Visibility.Collapsed;
             root.Children.Add(_gpuCoreLine);
 
-            _gpuMemLine = MeterLine(Lang.S("Частота памяти", "Mem clock"), 90, 90, out mkl, out _gpuMemMeter, out _gpuMemVal);
+            _gpuMemLine = MeterLine(Lang.S("Частота памяти", "Mem clock"), 110, 90, out mkl, out _gpuMemMeter, out _gpuMemVal);
             _gpuMemLine.Margin = new Thickness(0, 1, 0, 1);
             _gpuMemLine.Visibility = Visibility.Collapsed;
             root.Children.Add(_gpuMemLine);
 
-            _gpuFanLine = MeterLine(Lang.S("Кулер", "Fan"), 90, 90, out fnl, out _gpuFanMeter, out _gpuFanVal);
+            _gpuFanLine = MeterLine(Lang.S("Кулер", "Fan"), 110, 90, out fnl, out _gpuFanMeter, out _gpuFanVal);
             _gpuFanLine.Margin = new Thickness(0, 1, 0, 4);
             _gpuFanLine.Visibility = Visibility.Collapsed;
             root.Children.Add(_gpuFanLine);

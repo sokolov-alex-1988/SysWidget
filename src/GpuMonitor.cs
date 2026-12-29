@@ -301,6 +301,92 @@ namespace SysWidget
             }
         }
 
+        // ------------------------------------------------------------ NVIDIA NVAPI (температура)
+
+        // NVAPI берётся не через .lib, а через nvapi_QueryInterface (числовой ID функции → адрес).
+        // Нужен как запасной источник температуры: у части старых карт (GT 710 на 475.14) NVML отдаёт 0 °C,
+        // а NvAPI_GPU_GetThermalSettings читает датчик напрямую у драйвера.
+        const uint NvApiIdInitialize = 0x0150E828;
+        const uint NvApiIdEnumPhysicalGpus = 0xE5AC921F;
+        const uint NvApiIdGetThermalSettings = 0xE3640A56;
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr NvQueryInterface(uint id);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int NvInit();
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int NvEnumGpus([Out] IntPtr[] handles, out int count);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int NvGetThermalSettings(IntPtr gpu, int sensorIndex, ref NvThermalSettings settings);
+
+        [StructLayout(LayoutKind.Sequential, Pack = 8)]
+        struct NvSensor
+        {
+            public uint Controller;
+            public uint DefaultMinTemp;
+            public uint DefaultMaxTemp;
+            public uint CurrentTemp;
+            public uint Target;          // 1 — GPU, 2 — память, …
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 8)]
+        struct NvThermalSettings
+        {
+            public uint Version;
+            public uint Count;
+            public NvSensor S0, S1, S2;  // 3 датчика по 20 байт; размер = 68
+        }
+
+        NvGetThermalSettings _nvApiTherm;
+        IntPtr _nvApiGpu = IntPtr.Zero;
+
+        bool TryNvApi()
+        {
+            string dll = IntPtr.Size == 8 ? "nvapi64.dll" : "nvapi32.dll";
+            string path = Path.Combine(Environment.SystemDirectory, dll);
+            if (!File.Exists(path)) return false;
+            IntPtr lib = LoadLibraryW(path);
+            if (lib == IntPtr.Zero) return false;
+            IntPtr qi = GetProcAddress(lib, "nvapi_QueryInterface");
+            if (qi == IntPtr.Zero) return false;
+            NvQueryInterface query;
+            try { query = (NvQueryInterface)(object)Marshal.GetDelegateForFunctionPointer(qi, typeof(NvQueryInterface)); }
+            catch { return false; }
+            IntPtr pInit = query(NvApiIdInitialize);
+            IntPtr pEnum = query(NvApiIdEnumPhysicalGpus);
+            IntPtr pTherm = query(NvApiIdGetThermalSettings);
+            if (pInit == IntPtr.Zero || pEnum == IntPtr.Zero || pTherm == IntPtr.Zero) return false;
+            try
+            {
+                var init = (NvInit)(object)Marshal.GetDelegateForFunctionPointer(pInit, typeof(NvInit));
+                if (init() != 0) return false;
+                var en = (NvEnumGpus)(object)Marshal.GetDelegateForFunctionPointer(pEnum, typeof(NvEnumGpus));
+                var th = (NvGetThermalSettings)(object)Marshal.GetDelegateForFunctionPointer(pTherm, typeof(NvGetThermalSettings));
+                var handles = new IntPtr[64];
+                int cnt = 0;
+                if (en(handles, out cnt) != 0 || cnt <= 0 || handles[0] == IntPtr.Zero) return false;
+                _nvApiGpu = handles[0];
+                _nvApiTherm = th;
+                return true;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Температура ГП из NVAPI (датчик GPU, при отсутствии — первый разумный); −1 — нет данных.</summary>
+        double ReadNvApiTemp()
+        {
+            if (_nvApiTherm == null || _nvApiGpu == IntPtr.Zero) return -1;
+            var ts = new NvThermalSettings();
+            ts.Version = (uint)(Marshal.SizeOf(typeof(NvThermalSettings)) | (2 << 16));
+            ts.Count = 3;
+            if (_nvApiTherm(_nvApiGpu, 15 /* все датчики */, ref ts) != 0) return -1;
+            NvSensor[] arr = { ts.S0, ts.S1, ts.S2 };
+            int n = (int)Math.Min(ts.Count, (uint)arr.Length);
+            for (int pass = 0; pass < 2; pass++)
+                for (int i = 0; i < n; i++)
+                {
+                    if (pass == 0 && arr[i].Target != 1) continue;        // сначала именно датчик GPU
+                    if (arr[i].CurrentTemp > 0 && arr[i].CurrentTemp < 150) return arr[i].CurrentTemp;
+                }
+            return -1;
+        }
+
         // ------------------------------------------------------------ WDDM (D3DKMT, gdi32.dll)
 
         const int KmtPerfNode = 61;      // KMTQAITYPE_NODEPERFDATA — частота каждого движка
@@ -435,34 +521,41 @@ namespace SysWidget
         {
             if (_wddm.Count == 0) return;
             double temp = -1, core = -1, coreMax = -1, mem = -1, memMax = -1, fan = -1;
-            for (int i = 0; i < _wddm.Count; i++)
+            // сначала адаптеры, где драйвер сам сказал «датчик есть» (caps), затем — любой с разумным значением:
+            // у части драйверов caps пустой/нулевой, а Temperature в данных всё равно валидная
+            bool gotTemp = false;
+            for (int pass = 0; pass < 2 && !gotTemp; pass++)
             {
-                WddmAdapter ad = _wddm[i];
-                var p = new D3DKMT_ADAPTER_PERFDATA();
-                if (!KmtQuery(ad.Handle, KmtPerfAdapter, ref p)) continue;
-                double t = ad.HasTemp && p.Temperature > 0 && p.Temperature <= 1500 ? p.Temperature / 10.0 : -1;
-                double cu = -1, mx = -1;
-                for (uint node = 0; node < 16; node++)
+                for (int i = 0; i < _wddm.Count; i++)
                 {
-                    var nd = new D3DKMT_NODE_PERFDATA();
-                    nd.NodeOrdinal = node;
-                    if (!KmtQuery(ad.Handle, KmtPerfNode, ref nd)) break;
-                    if (nd.Frequency == 0 || nd.Frequency > 10000000000UL) continue;      // Гц; больше 10 ГГц — мусор
-                    double f = nd.Frequency / 1000000.0;
-                    if (f > cu)
+                    WddmAdapter ad = _wddm[i];
+                    if (pass == 0 && !ad.HasTemp) continue;
+                    var p = new D3DKMT_ADAPTER_PERFDATA();
+                    if (!KmtQuery(ad.Handle, KmtPerfAdapter, ref p)) continue;
+                    double t = p.Temperature > 0 && p.Temperature <= 1500 ? p.Temperature / 10.0 : -1;
+                    double cu = -1, mx = -1;
+                    for (uint node = 0; node < 16; node++)
                     {
-                        cu = f;
-                        mx = nd.MaxFrequency > nd.Frequency ? nd.MaxFrequency / 1000000.0 : -1;
+                        var nd = new D3DKMT_NODE_PERFDATA();
+                        nd.NodeOrdinal = node;
+                        if (!KmtQuery(ad.Handle, KmtPerfNode, ref nd)) break;
+                        if (nd.Frequency == 0 || nd.Frequency > 10000000000UL) continue;      // Гц; больше 10 ГГц — мусор
+                        double f = nd.Frequency / 1000000.0;
+                        if (f > cu)
+                        {
+                            cu = f;
+                            mx = nd.MaxFrequency > nd.Frequency ? nd.MaxFrequency / 1000000.0 : -1;
+                        }
                     }
+                    double m = p.MemoryFrequency > 1000000UL && p.MemoryFrequency < 200000000000UL ? p.MemoryFrequency / 1000000.0 : -1;
+                    double mm = p.MaxMemoryFrequency > 1000000UL && p.MaxMemoryFrequency < 200000000000UL ? p.MaxMemoryFrequency / 1000000.0 : -1;
+                    double fn = -1;
+                    if (ad.MaxFanRpm > 0 && p.FanRPM > 0)
+                        fn = Math.Max(0, Math.Min(100, Math.Round(p.FanRPM * 100.0 / ad.MaxFanRpm)));
+                    if (t <= 0 && cu <= 0 && m <= 0) continue;
+                    temp = t; core = cu; coreMax = mx; mem = m; memMax = mm; fan = fn;
+                    if (t > 0) { gotTemp = true; break; }
                 }
-                double m = p.MemoryFrequency > 1000000UL && p.MemoryFrequency < 200000000000UL ? p.MemoryFrequency / 1000000.0 : -1;
-                double mm = p.MaxMemoryFrequency > 1000000UL && p.MaxMemoryFrequency < 200000000000UL ? p.MaxMemoryFrequency / 1000000.0 : -1;
-                double fn = -1;
-                if (ad.MaxFanRpm > 0 && p.FanRPM > 0)
-                    fn = Math.Max(0, Math.Min(100, Math.Round(p.FanRPM * 100.0 / ad.MaxFanRpm)));
-                if (t <= 0 && cu <= 0 && m <= 0) continue;
-                temp = t; core = cu; coreMax = mx; mem = m; memMax = mm; fan = fn;
-                if (t > 0) break;
             }
             if (s.GpuTempC <= 0 && temp > 0) s.GpuTempC = temp;
             if (s.GpuCoreMHz <= 0 && core > 0) s.GpuCoreMHz = core;
@@ -480,15 +573,18 @@ namespace SysWidget
             if (_kind == KindNone) { try { if (TryAdl()) _kind = KindAdl; } catch { _adlCtx = IntPtr.Zero; } }
             // WDDM пробуем всегда: он ловит то, чего не дал вендорский API (GT 710: температура 0, частоты N/A)
             try { TryWddm(); } catch { }
+            // NVAPI — запасной датчик температуры NVIDIA (тот же драйвер, другой вызов)
+            try { TryNvApi(); } catch { _nvApiTherm = null; _nvApiGpu = IntPtr.Zero; }
         }
 
-        /// <summary>Какой источник данных найден: «NVML», «ADL», «WDDM» и их сочетания; пусто — нет данных.</summary>
+        /// <summary>Какой источник данных найден: «NVML», «ADL», «WDDM», «NVAPI» и их сочетания; пусто — нет данных.</summary>
         public string Provider
         {
             get
             {
                 string v = _kind == KindNvml ? "NVML" : _kind == KindAdl ? "ADL" : "";
-                if (_wddm.Count > 0) return v.Length > 0 ? v + "+WDDM" : "WDDM";
+                if (_wddm.Count > 0) v = v.Length > 0 ? v + "+WDDM" : "WDDM";
+                if (_nvApiTherm != null) v = v.Length > 0 ? v + "+NVAPI" : "NVAPI";
                 return v;
             }
         }
@@ -504,6 +600,11 @@ namespace SysWidget
             }
             catch { }
             try { FillWddm(s); } catch { }
+            if (s.GpuTempC <= 0)
+            {
+                try { double t = ReadNvApiTemp(); if (t > 0) s.GpuTempC = t; }
+                catch { }
+            }
         }
 
         public void Dispose()
@@ -525,6 +626,8 @@ namespace SysWidget
                 catch { }
             }
             _wddm.Clear();
+            _nvApiTherm = null;
+            _nvApiGpu = IntPtr.Zero;
             _kind = KindNone;
             _nvDev = IntPtr.Zero;
             _adlCtx = IntPtr.Zero;

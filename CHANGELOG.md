@@ -1,5 +1,15 @@
 # Changelog / История изменений
 
+## 2.0.10 — 2026-12-29
+
+**RU**
+- **Температура ГП**: добавлен запасной источник через NVAPI (NVIDIA) — используется, когда NVML и WDDM температуру не отдают (например, GT 710 на драйвере 475.14). У WDDM температура теперь принимается и без флага «датчик есть» от драйвера.
+- **Мониторинг, блок «ГП»**: колонка подписей шире — «Частота памяти» больше не обрезается многоточием.
+
+**EN**
+- **GPU temperature**: added an NVAPI (NVIDIA) fallback — used when NVML and WDDM do not report temperature (e.g. GT 710 on driver 475.14). The WDDM value is now accepted even when the driver does not flag a temperature sensor.
+- **Monitor, GPU block**: wider label column — “Mem clock” is no longer truncated with an ellipsis.
+
 ## 2.0.9 — 2026-12-29
 
 **RU**
