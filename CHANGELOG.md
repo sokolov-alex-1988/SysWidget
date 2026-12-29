@@ -1,5 +1,13 @@
 # Changelog / История изменений
 
+## 2.0.11 — 2026-12-29
+
+**RU**
+- **Самообновление**: распаковка архива в окне установки теперь через `[System.IO.Compression.ZipFile]::ExtractToDirectory` вместо `Expand-Archive` — мгновенная и без полосы прогресса. Раньше на слабых ПК (и при выделении текста мышью в окне PowerShell, когда консоль встаёт на паузу) установка зависала на шаге «Распаковываю архив…».
+
+**EN**
+- **Self-update**: extraction in the installer window now uses `[System.IO.Compression.ZipFile]::ExtractToDirectory` instead of `Expand-Archive` — instant and without progress bars. Previously on slow PCs (and when selecting text in the PowerShell window, which pauses the console) the installation hung at “Unpacking the archive…”.
+
 ## 2.0.10 — 2026-12-29
 
 **RU**

@@ -322,6 +322,7 @@ namespace SysWidget
         {
             var sb = new StringBuilder();
             sb.AppendLine("$ErrorActionPreference = 'Stop'");
+            sb.AppendLine("$ProgressPreference = 'SilentlyContinue'");     // без полос прогресса: окно не «замирает» от QuickEdit-выделения
             sb.AppendLine("$WaitPid = " + waitPid);
             sb.AppendLine("$Target = " + Q(targetDir));
             sb.AppendLine("$Zip = " + Q(zipPath));
@@ -345,7 +346,10 @@ namespace SysWidget
             sb.AppendLine("  if ($h -ne $Sha.ToLowerInvariant()) { throw " + Q(Lang.S("Контрольная сумма архива не совпала — файл повреждён или подменён.", "Archive checksum mismatch — the file is damaged or tampered with.")) + " }");
             sb.AppendLine("  Write-Host " + Q(Lang.S("Распаковываю архив…", "Unpacking the archive…")));
             sb.AppendLine("  $tmp = Join-Path ([IO.Path]::GetTempPath()) ('SysWidgetUpdate-' + [Guid]::NewGuid().ToString('N'))");
-            sb.AppendLine("  Expand-Archive -LiteralPath $Zip -DestinationPath $tmp -Force");
+            // не Expand-Archive: модуль PowerShell медленный, рисует прогресс (окно с QuickEdit выделением
+            // на этом зависает) и на старых ПК распаковывает минутами. ZipFile — нативный .NET, мгновенно.
+            sb.AppendLine("  Add-Type -AssemblyName System.IO.Compression.FileSystem");
+            sb.AppendLine("  [System.IO.Compression.ZipFile]::ExtractToDirectory($Zip, $tmp)");
             sb.AppendLine("  $src = Join-Path $tmp 'SysWidget'");
             sb.AppendLine("  if (-not (Test-Path -LiteralPath (Join-Path $src 'SysWidget.exe'))) { $src = $tmp }");
             sb.AppendLine("  if (-not (Test-Path -LiteralPath (Join-Path $src 'SysWidget.exe'))) { throw " + Q(Lang.S("В архиве нет папки SysWidget с программой.", "The archive has no SysWidget folder with the program.")) + " }");
