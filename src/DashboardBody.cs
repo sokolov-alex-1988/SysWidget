@@ -60,7 +60,7 @@ namespace SysWidget
         readonly List<DiskRowUi> _diskRows = new List<DiskRowUi>();
         TextBlock _gpuName, _gpuLoadVal, _gpuVramVal, _gpuFreeVal;
         MeterBar _gpuLoadMeter, _gpuVramMeter, _gpuFreeMeter;
-        FrameworkElement _gpuStats, _gpuFreeLine;
+        FrameworkElement _gpuStats, _gpuFreeLine, _gpuLoadLine, _gpuVramLine;
         // вендорские счётчики ГП (температура, частоты, кулер): строки видны, только когда данные есть
         FrameworkElement _gpuTempLine, _gpuCoreLine, _gpuMemLine, _gpuFanLine;
         MeterBar _gpuTempMeter, _gpuCoreMeter, _gpuMemMeter, _gpuFanMeter;
@@ -443,7 +443,19 @@ namespace SysWidget
             if (!s.HasGpu)
             {
                 _gpuName.Text = Lang.S("Счётчики Windows недоступны", "Windows counters unavailable");
-                if (_gpuStats != null) _gpuStats.Visibility = Visibility.Collapsed;
+                // счётчиков Windows нет, но температура/частоты/кулер могли прийти от NVML/ADL/WDDM — показываем их
+                bool hasTel = s.GpuTempC > 0 || s.GpuCoreMHz > 0 || s.GpuMemMHz > 0 || (s.GpuFanPct >= 0 && s.GpuFanPct <= 100);
+                if (_gpuStats != null) _gpuStats.Visibility = hasTel ? Visibility.Visible : Visibility.Collapsed;
+                if (hasTel)
+                {
+                    if (_gpuLoadLine != null) _gpuLoadLine.Visibility = Visibility.Collapsed;
+                    if (_gpuVramLine != null) _gpuVramLine.Visibility = Visibility.Collapsed;
+                    if (_gpuFreeLine != null) _gpuFreeLine.Visibility = Visibility.Collapsed;
+                    if (_gpuEngines != null) _gpuEngines.Visibility = Visibility.Collapsed;
+                    if (_gpuEngRows != null)
+                        foreach (GpuEngRowUi r in _gpuEngRows) r.Root.Visibility = Visibility.Collapsed;
+                    UpdateGpuVendor(s);
+                }
                 return;
             }
             Hardware h = Hardware.Current;
@@ -452,6 +464,9 @@ namespace SysWidget
                 name = (h.GpuMaker + " " + name).Trim();
             _gpuName.Text = name.Length > 0 ? name : Lang.Gpu;
             if (_gpuStats != null) _gpuStats.Visibility = Visibility.Visible;
+            if (_gpuLoadLine != null) _gpuLoadLine.Visibility = Visibility.Visible;
+            if (_gpuVramLine != null) _gpuVramLine.Visibility = Visibility.Visible;
+            if (_gpuEngines != null) _gpuEngines.Visibility = Visibility.Visible;
 
             double load = Math.Max(0, Math.Min(100, s.Gpu));
             _gpuLoadVal.Text = string.Format(Inv, "{0:0}%", load);

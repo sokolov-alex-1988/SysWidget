@@ -25,7 +25,7 @@ The script downloads the latest release, verifies its SHA-256, unpacks to `%LOCA
 
 ### Manually / portable
 
-1. Download `SysWidget-2.0.8-portable.zip` from Releases.
+1. Download `SysWidget-2.0.9-portable.zip` from Releases.
 2. Unpack into any writable folder (not `Program Files`).
 3. Run `SysWidget.exe`. If SmartScreen appears, choose “More info” → “Run anyway” (the file is not code-signed).
 4. To keep settings next to the exe (USB stick), create an empty `portable.flag` file beside it.
@@ -63,7 +63,7 @@ Any table can be saved as CSV or copied; column widths are remembered. Drag a he
 
 ### 1. Monitor
 
-CPU and GPU charts with per-core mini-charts, core/thread count, Load avg, uptime and period switch (1 min / 10 min / 1 h / 24 h); RAM with maker and speed; disks with I/O, free space, SMART and “lasts about N days”; network chart and top processes. The GPU block also shows temperature, core and memory clocks and fan speed when the card reports them (NVIDIA via NVML, AMD via ADL; Intel integrated graphics hide these lines). Themes: **Dark** (warm near-black) and **Light** (warm light); accents: **Green**, **Amber**, **Blue** (Settings → Look → Accent, applied after restart).
+CPU and GPU charts with per-core mini-charts, core/thread count, Load avg, uptime and period switch (1 min / 10 min / 1 h / 24 h); RAM with maker and speed; disks with I/O, free space, SMART and “lasts about N days”; network chart and top processes. The GPU block also shows temperature, core and memory clocks and fan speed when the card reports them (NVIDIA via NVML, AMD via ADL; values the vendor API does not give are read through WDDM, the same way Windows Task Manager does; Intel integrated graphics hide these lines). Themes: **Dark** (warm near-black) and **Light** (warm light); accents: **Green**, **Amber**, **Blue** (Settings → Look → Accent, applied after restart).
 
 ### 2. Processes
 
@@ -153,7 +153,7 @@ SysWidget has no telemetry and does not send your data anywhere. Network is used
 - **The card disappeared** — check the tray icon and double-click it; launching the exe again also shows the card.
 - **Settings are not saved** — check `error.log` in the data folder; on a read-only USB stick remove `portable.flag` or copy the folder to your profile.
 - **GPU percent shows “—”** — some Windows/driver combinations do not expose GPU counters.
-- **No GPU temperature/clocks/fan** — only discrete NVIDIA and AMD cards report them via the driver’s own libraries (NVML/ADL); Intel integrated graphics, or drivers that do not expose them, hide the lines.
+- **No GPU temperature/clocks/fan** — only discrete NVIDIA and AMD cards report them via the driver’s own libraries (NVML/ADL) or WDDM (as Windows Task Manager does); Intel integrated graphics, or drivers that do not expose them, hide the lines.
 - **The program does not start** — make sure `SysWidget.exe.config` is next to `SysWidget.exe` and .NET Framework 4.8 is installed.
 - **An action is refused** — the widget runs as administrator only: accept the UAC prompt at start (a copy in `Program Files` starts elevated without prompts via a scheduled task).
 - **Broken config** — start with `--safe`; damaged files are saved aside with a `.broken-…` mark.

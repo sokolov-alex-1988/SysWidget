@@ -374,11 +374,19 @@ namespace SysWidget
         /// <summary>ГП: загрузка, видеопамять с остатком и модель адаптера.</summary>
         string GpuTip(SysStats s, bool card = false)
         {
-            if (!s.HasGpu)
-                return Lang.S("Счётчики Windows недоступны",
-                              "Windows counters unavailable");
-
             Hardware h = Hardware.Current;
+            string gpuName = h == null ? "" : h.GpuName;
+            if (h != null && h.GpuMaker.Length > 0 &&
+                gpuName.IndexOf(h.GpuMaker, StringComparison.OrdinalIgnoreCase) < 0)
+                gpuName = (h.GpuMaker + " " + gpuName).Trim();
+            if (!s.HasGpu)
+            {
+                // счётчиков Windows нет, но вендорский датчик/WDDM могли что-то отдать — показываем хотя бы это
+                string only = GpuTelemetry(s);
+                if (only.Length == 0) return Lang.S("Счётчики Windows недоступны", "Windows counters unavailable");
+                return gpuName.Length > 0 ? only + "\n" + gpuName : only;
+            }
+
             double total = h == null ? 0 : h.GpuVramGB;
             // у дискретной карты важна выделенная память, у встроенной — общая
             double used = s.VramUsedGB >= 0.05 ? s.VramUsedGB : s.VramSharedGB;
@@ -399,16 +407,11 @@ namespace SysWidget
             // в карточке окна мониторинга загрузка уже показана сверху — оставляем видеопамять
             string line = card ? mem : string.Format(Inv, Lang.S("Загрузка {0:0}% · {1}", "Load {0:0}% · {1}"),
                                         s.Gpu, mem);
-            // температура, частоты и кулер — если карта их отдаёт (NVML/ADL)
+            // температура, частоты и кулер — если карта их отдаёт (NVML/ADL/WDDM)
             string tel = GpuTelemetry(s);
             if (tel.Length > 0) line += "\n" + tel;
-            if (h == null || h.GpuName.Length == 0) return line;
-
-            string name = h.GpuName;
-            if (h.GpuMaker.Length > 0 &&
-                name.IndexOf(h.GpuMaker, StringComparison.OrdinalIgnoreCase) < 0)
-                name = h.GpuMaker + " " + name;
-            return line + "\n" + name;
+            if (gpuName.Length == 0) return line;
+            return line + "\n" + gpuName;
         }
 
         /// <summary>Строка «Температура 52 °C · ядро 1830 МГц · память 7001 МГц · кулер 30%» из того, что отдаёт карта; пусто — нет данных.</summary>

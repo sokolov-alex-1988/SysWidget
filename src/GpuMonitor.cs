@@ -3,16 +3,19 @@
 // SysWidget - https://github.com/sokolov-alex-1988/SysWidget
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 
 namespace SysWidget
 {
     /// <summary>
-    /// Температура, частоты и кулер видеокарты — только чтение, через родные библиотеки драйвера:
-    /// NVIDIA — NVML (nvml.dll), AMD — ADL (atiadlxx.dll / atiadlxy.dll). Своих драйверов не ставит,
-    /// ничего не меняет и грузит библиотеки только по полному пути из System32 (или папки NVIDIA NVSMI).
-    /// У встроенной графики (Intel) таких счётчиков нет — значения остаются «нет данных» (−1).
+    /// Температура, частоты и кулер видеокарты — только чтение.
+    /// Основной источник — родные библиотеки драйвера: NVIDIA — NVML (nvml.dll), AMD — ADL (atiadlxx.dll).
+    /// Дополняет их WDDM (D3DKMT из gdi32.dll, им же пользуется диспетчер задач Windows): через него
+    /// температура и частоты читаются, когда вендорский API их не отдаёт (например, GT 710: NVML даёт 0 и N/A).
+    /// Своих драйверов не ставит, ничего не меняет и грузит библиотеки только по полному пути.
+    /// У встроенной графики (Intel) этих счётчиков обычно нет — значения остаются «нет данных» (−1).
     /// </summary>
     public sealed class GpuMonitor : IDisposable
     {
@@ -298,17 +301,197 @@ namespace SysWidget
             }
         }
 
+        // ------------------------------------------------------------ WDDM (D3DKMT, gdi32.dll)
+
+        const int KmtPerfNode = 61;      // KMTQAITYPE_NODEPERFDATA — частота каждого движка
+        const int KmtPerfAdapter = 62;   // KMTQAITYPE_ADAPTERPERFDATA — температура, частота памяти, вентилятор
+        const int KmtPerfCaps = 63;      // KMTQAITYPE_ADAPTERPERFDATA_CAPS — есть ли датчик (TemperatureMax, MaxFanRPM)
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct D3DKMT_ADAPTERINFO
+        {
+            public uint hAdapter;
+            public uint LuidLow;
+            public int LuidHigh;
+            public uint NumOfSources;
+            public int PrecisePresentRegionsPreferred;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct D3DKMT_ENUMADAPTERS2 { public uint NumAdapters; public IntPtr pAdapters; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct D3DKMT_QUERYADAPTERINFO
+        {
+            public uint hAdapter;
+            public int Type;
+            public IntPtr pPrivateDriverData;
+            public uint PrivateDriverDataSize;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct D3DKMT_CLOSEADAPTER { public uint hAdapter; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct D3DKMT_ADAPTER_PERFDATA
+        {
+            public uint PhysicalAdapterIndex;
+            public ulong MemoryFrequency, MaxMemoryFrequency, MaxMemoryFrequencyOC, MemoryBandwidth, PCIEBandwidth;
+            public uint FanRPM, Power, Temperature;
+            public byte PowerStateOverride;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct D3DKMT_ADAPTER_PERFDATA_CAPS
+        {
+            public uint PhysicalAdapterIndex;
+            public ulong MaxMemoryBandwidth, MaxPCIEBandwidth;
+            public uint MaxFanRPM, TemperatureMax, TemperatureWarning;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct D3DKMT_NODE_PERFDATA
+        {
+            public uint NodeOrdinal, PhysicalAdapterIndex;
+            public ulong Frequency, MaxFrequency, MaxFrequencyOC;
+            public uint Voltage, VoltageMax, VoltageMaxOC;
+            public ulong MaxTransitionLatency, Reserved;
+        }
+
+        [DllImport("gdi32.dll")]
+        static extern int D3DKMTEnumAdapters2(ref D3DKMT_ENUMADAPTERS2 pEnum);
+        [DllImport("gdi32.dll")]
+        static extern int D3DKMTQueryAdapterInfo(ref D3DKMT_QUERYADAPTERINFO pData);
+        [DllImport("gdi32.dll")]
+        static extern int D3DKMTCloseAdapter(ref D3DKMT_CLOSEADAPTER pData);
+
+        sealed class WddmAdapter
+        {
+            public uint Handle;
+            public bool HasTemp;     // драйвер сообщил TemperatureMax > 0
+            public uint MaxFanRpm;   // 0 — обороты не отдаются
+        }
+
+        readonly List<WddmAdapter> _wddm = new List<WddmAdapter>();
+
+        static bool KmtQuery<T>(uint handle, int type, ref T data) where T : struct
+        {
+            int sz = Marshal.SizeOf(typeof(T));
+            IntPtr buf = Marshal.AllocHGlobal(sz);
+            try
+            {
+                Marshal.StructureToPtr(data, buf, false);
+                var q = new D3DKMT_QUERYADAPTERINFO();
+                q.hAdapter = handle;
+                q.Type = type;
+                q.pPrivateDriverData = buf;
+                q.PrivateDriverDataSize = (uint)sz;
+                if (D3DKMTQueryAdapterInfo(ref q) != 0) return false;
+                data = (T)Marshal.PtrToStructure(buf, typeof(T));
+                return true;
+            }
+            finally { Marshal.FreeHGlobal(buf); }
+        }
+
+        void TryWddm()
+        {
+            var probe = new D3DKMT_ENUMADAPTERS2();
+            D3DKMTEnumAdapters2(ref probe);            // с пустым указателем драйвер возвращает запас под число адаптеров (не факт. число)
+            uint n = probe.NumAdapters;
+            if (n == 0 || n > 256) return;
+            int sz = Marshal.SizeOf(typeof(D3DKMT_ADAPTERINFO));
+            IntPtr buf = Marshal.AllocHGlobal(sz * (int)n);
+            try
+            {
+                var q = new D3DKMT_ENUMADAPTERS2();
+                q.NumAdapters = n;
+                q.pAdapters = buf;
+                if (D3DKMTEnumAdapters2(ref q) != 0 || q.NumAdapters == 0) return;
+                int cnt = (int)Math.Min(q.NumAdapters, n);
+                for (int i = 0; i < cnt; i++)
+                {
+                    var ai = (D3DKMT_ADAPTERINFO)Marshal.PtrToStructure(new IntPtr(buf.ToInt64() + (long)i * sz), typeof(D3DKMT_ADAPTERINFO));
+                    if (ai.hAdapter == 0) continue;
+                    var ad = new WddmAdapter();
+                    ad.Handle = ai.hAdapter;
+                    var caps = new D3DKMT_ADAPTER_PERFDATA_CAPS();
+                    if (KmtQuery(ad.Handle, KmtPerfCaps, ref caps))
+                    {
+                        ad.HasTemp = caps.TemperatureMax > 0;
+                        ad.MaxFanRpm = caps.MaxFanRPM;
+                    }
+                    _wddm.Add(ad);
+                }
+            }
+            finally { Marshal.FreeHGlobal(buf); }
+        }
+
+        /// <summary>
+        /// Дописать только недостающее (в снимке ещё −1): температура (десятые °C), частота памяти и ядра (Гц),
+        /// кулер (обороты / максимум). Адаптер с датчиком температуры — основной; если такого нет, берётся первый,
+        /// который вообще что-то отдаёт. Частоты ядра — максимум по движкам (узлам) адаптера.
+        /// </summary>
+        void FillWddm(SysStats s)
+        {
+            if (_wddm.Count == 0) return;
+            double temp = -1, core = -1, coreMax = -1, mem = -1, memMax = -1, fan = -1;
+            for (int i = 0; i < _wddm.Count; i++)
+            {
+                WddmAdapter ad = _wddm[i];
+                var p = new D3DKMT_ADAPTER_PERFDATA();
+                if (!KmtQuery(ad.Handle, KmtPerfAdapter, ref p)) continue;
+                double t = ad.HasTemp && p.Temperature > 0 && p.Temperature <= 1500 ? p.Temperature / 10.0 : -1;
+                double cu = -1, mx = -1;
+                for (uint node = 0; node < 16; node++)
+                {
+                    var nd = new D3DKMT_NODE_PERFDATA();
+                    nd.NodeOrdinal = node;
+                    if (!KmtQuery(ad.Handle, KmtPerfNode, ref nd)) break;
+                    if (nd.Frequency == 0 || nd.Frequency > 10000000000UL) continue;      // Гц; больше 10 ГГц — мусор
+                    double f = nd.Frequency / 1000000.0;
+                    if (f > cu)
+                    {
+                        cu = f;
+                        mx = nd.MaxFrequency > nd.Frequency ? nd.MaxFrequency / 1000000.0 : -1;
+                    }
+                }
+                double m = p.MemoryFrequency > 1000000UL && p.MemoryFrequency < 200000000000UL ? p.MemoryFrequency / 1000000.0 : -1;
+                double mm = p.MaxMemoryFrequency > 1000000UL && p.MaxMemoryFrequency < 200000000000UL ? p.MaxMemoryFrequency / 1000000.0 : -1;
+                double fn = -1;
+                if (ad.MaxFanRpm > 0 && p.FanRPM > 0)
+                    fn = Math.Max(0, Math.Min(100, Math.Round(p.FanRPM * 100.0 / ad.MaxFanRpm)));
+                if (t <= 0 && cu <= 0 && m <= 0) continue;
+                temp = t; core = cu; coreMax = mx; mem = m; memMax = mm; fan = fn;
+                if (t > 0) break;
+            }
+            if (s.GpuTempC <= 0 && temp > 0) s.GpuTempC = temp;
+            if (s.GpuCoreMHz <= 0 && core > 0) s.GpuCoreMHz = core;
+            if (s.GpuCoreMaxMHz <= 0 && coreMax > 0) s.GpuCoreMaxMHz = coreMax;
+            if (s.GpuMemMHz <= 0 && mem > 0) s.GpuMemMHz = mem;
+            if (s.GpuMemMaxMHz <= 0 && memMax > 0) s.GpuMemMaxMHz = memMax;
+            if (s.GpuFanPct < 0 && fan >= 0) s.GpuFanPct = fan;
+        }
+
         // ------------------------------------------------------------ общее
 
         public GpuMonitor()
         {
-            try { if (TryNvml()) { _kind = KindNvml; return; } } catch { _nvDev = IntPtr.Zero; }
-            try { if (TryAdl()) { _kind = KindAdl; return; } } catch { _adlCtx = IntPtr.Zero; }
-            _kind = KindNone;
+            try { if (TryNvml()) _kind = KindNvml; } catch { _nvDev = IntPtr.Zero; }
+            if (_kind == KindNone) { try { if (TryAdl()) _kind = KindAdl; } catch { _adlCtx = IntPtr.Zero; } }
+            // WDDM пробуем всегда: он ловит то, чего не дал вендорский API (GT 710: температура 0, частоты N/A)
+            try { TryWddm(); } catch { }
         }
 
-        /// <summary>Какой источник данных найден: «NVML», «ADL» или пусто (нет данных).</summary>
-        public string Provider { get { return _kind == KindNvml ? "NVML" : _kind == KindAdl ? "ADL" : ""; } }
+        /// <summary>Какой источник данных найден: «NVML», «ADL», «WDDM» и их сочетания; пусто — нет данных.</summary>
+        public string Provider
+        {
+            get
+            {
+                string v = _kind == KindNvml ? "NVML" : _kind == KindAdl ? "ADL" : "";
+                if (_wddm.Count > 0) return v.Length > 0 ? v + "+WDDM" : "WDDM";
+                return v;
+            }
+        }
 
         /// <summary>Дописать в снимок температуру, частоты и кулер ГП; чего нет — остаётся −1.</summary>
         public void Fill(SysStats s)
@@ -320,6 +503,7 @@ namespace SysWidget
                 else if (_kind == KindAdl) FillAdl(s);
             }
             catch { }
+            try { FillWddm(s); } catch { }
         }
 
         public void Dispose()
@@ -330,6 +514,17 @@ namespace SysWidget
                 else if (_kind == KindAdl && _adlDestroy != null && _adlCtx != IntPtr.Zero) _adlDestroy(_adlCtx);
             }
             catch { }
+            for (int i = 0; i < _wddm.Count; i++)
+            {
+                try
+                {
+                    var c = new D3DKMT_CLOSEADAPTER();
+                    c.hAdapter = _wddm[i].Handle;
+                    D3DKMTCloseAdapter(ref c);
+                }
+                catch { }
+            }
+            _wddm.Clear();
             _kind = KindNone;
             _nvDev = IntPtr.Zero;
             _adlCtx = IntPtr.Zero;

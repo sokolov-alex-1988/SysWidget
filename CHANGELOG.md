@@ -1,5 +1,13 @@
 # Changelog / История изменений
 
+## 2.0.9 — 2026-12-29
+
+**RU**
+- **Температура и частоты ГП через WDDM**: если вендорский API их не отдаёт (например, NVIDIA GT 710: NVML возвращает температуру 0 °C и частоты N/A), виджет читает их через WDDM (D3DKMT, тот же путь, что у диспетчера задач Windows). Если счётчики Windows недоступны, но эти данные получены, блок ГП и шапка плашки «ГП» всё равно их показывают.
+
+**EN**
+- **GPU temperature and clocks via WDDM**: when the vendor API does not report them (e.g. NVIDIA GT 710: NVML returns 0 °C and N/A clocks), the widget reads them through WDDM (D3DKMT, the same path Windows Task Manager uses). If Windows GPU counters are unavailable but these values are present, the GPU block and the GPU plate header still show them.
+
 ## 2.0.8 — 2026-12-29
 
 **RU**

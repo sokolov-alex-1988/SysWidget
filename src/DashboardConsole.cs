@@ -269,11 +269,13 @@ namespace SysWidget
             gl.FontWeight = FontWeights.SemiBold;
             gl.Foreground = Theme.B(cAccent);
             load.Margin = new Thickness(0, 0, 0, 3);
+            _gpuLoadLine = load;
             root.Children.Add(load);
 
             TextBlock vl;
             FrameworkElement vram = MeterLine(Lang.S("Видеопамять", "VRAM"), 90, 90, out vl, out _gpuVramMeter, out _gpuVramVal);
             vram.Margin = new Thickness(0, 4, 0, 2);
+            _gpuVramLine = vram;
             root.Children.Add(vram);
 
             TextBlock fl;
@@ -940,6 +942,7 @@ namespace SysWidget
                             GpuEngRowUi r = _gpuEngRows[i];
                             r.Val.Text = ev[i].ToString("0", Inv) + "%";
                             r.Meter.Set(ev[i] / 100.0, BarTone(ev[i], false));
+                            if (r.Root.Visibility != Visibility.Visible) r.Root.Visibility = Visibility.Visible;
                         }
                     }
                     else
